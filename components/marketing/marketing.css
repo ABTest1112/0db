@@ -1,0 +1,319 @@
+/* Marketing-only motion. Everything collapses to static under prefers-reduced-motion. */
+
+@keyframes mk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.mk-rise {
+  animation: mk-rise 0.9s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.mk-reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.8s cubic-bezier(0.2, 0.7, 0.1, 1),
+    transform 0.8s cubic-bezier(0.2, 0.7, 0.1, 1);
+  transition-delay: var(--d, 0ms);
+}
+.mk-reveal[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes mk-eq {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.mk-eq > span {
+  transform-origin: bottom;
+  animation: mk-eq 0.9s ease-in-out infinite;
+}
+.mk-eq > span:nth-child(2) {
+  animation-delay: -0.3s;
+}
+.mk-eq > span:nth-child(3) {
+  animation-delay: -0.6s;
+}
+.mk-eq > span:nth-child(4) {
+  animation-delay: -0.15s;
+}
+
+@keyframes mk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.mk-spin {
+  animation: mk-spin 0.8s linear infinite;
+}
+
+/* Fake footage */
+@keyframes mk-pan {
+  0%,
+  100% {
+    background-position: 0% 30%;
+  }
+  50% {
+    background-position: 100% 70%;
+  }
+}
+.mk-footage {
+  background-size: 260% 260%;
+  animation: mk-pan var(--pan, 9s) ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes mk-leak {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: translate(-25%, -15%) scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: translate(25%, 20%) scale(1.35);
+  }
+}
+.mk-leak {
+  animation: mk-leak var(--leak, 6s) ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes mk-drift {
+  0%,
+  100% {
+    transform: scale(1.08) translate(0, 0);
+  }
+  50% {
+    transform: scale(1.22) translate(-4%, 3%);
+  }
+}
+.mk-drift {
+  animation: mk-drift var(--drift, 7s) ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes mk-grain {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-6%, 4%);
+  }
+  50% {
+    transform: translate(5%, -5%);
+  }
+  75% {
+    transform: translate(-3%, -3%);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+.mk-grain {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  opacity: 0.22;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  animation: mk-grain 0.5s steps(3) infinite;
+}
+
+@keyframes mk-word {
+  from {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.mk-word {
+  animation: mk-word 0.16s ease-out both;
+}
+
+@keyframes mk-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+  52% {
+    opacity: 0.7;
+  }
+}
+.mk-flicker {
+  animation: mk-flicker 1.4s steps(6) infinite;
+}
+
+@keyframes mk-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.mk-progress {
+  transform-origin: left;
+  animation: mk-progress var(--len, 12s) linear infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes mk-shimmer {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(110%);
+  }
+}
+.mk-shimmer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.55) 50%, transparent 80%);
+  animation: mk-shimmer 0.7s ease-in-out both;
+}
+
+/* Reviews marquee */
+@keyframes mk-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.mk-marquee {
+  width: max-content;
+  animation: mk-marquee var(--dur, 90s) linear infinite;
+}
+.mk-marquee[data-reverse="true"] {
+  animation-direction: reverse;
+}
+.mk-marquee-wrap:hover .mk-marquee,
+.mk-marquee-wrap:focus-within .mk-marquee {
+  animation-play-state: paused;
+}
+.mk-marquee-wrap {
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+
+/* Editor playhead + beat illustration */
+@keyframes mk-playhead {
+  from {
+    left: 0%;
+  }
+  to {
+    left: 100%;
+  }
+}
+.mk-playhead {
+  animation: mk-playhead var(--len, 8s) linear infinite;
+}
+
+@keyframes mk-draw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  45%,
+  80% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+.mk-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: mk-draw var(--len, 3.2s) ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes mk-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(34, 197, 94, 0);
+  }
+}
+.mk-pulse {
+  animation: mk-pulse 2s ease-in-out infinite;
+}
+
+@keyframes mk-toast {
+  0%,
+  8% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  14%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.mk-toast {
+  animation: mk-toast 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-rise,
+  .mk-eq > span,
+  .mk-spin,
+  .mk-footage,
+  .mk-leak,
+  .mk-drift,
+  .mk-grain,
+  .mk-word,
+  .mk-flicker,
+  .mk-progress,
+  .mk-shimmer,
+  .mk-marquee,
+  .mk-playhead,
+  .mk-pulse,
+  .mk-toast {
+    animation: none !important;
+  }
+  .mk-draw {
+    animation: none !important;
+    stroke-dashoffset: 0;
+  }
+  .mk-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .mk-marquee-wrap {
+    overflow-x: auto;
+  }
+}

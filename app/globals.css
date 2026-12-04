@@ -1,26 +1,53 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --background: #e9eaee;
+  --foreground: #191a1e;
+  --c-bg: #e9eaee;
+  --c-card: #fff;
+  --c-card-2: #eceef1;
+  --c-card-3: #f4f5f7;
+  --c-border: #9ea6b4;
+  --c-border-strong: #787f8a;
+  --c-text: #191a1e;
+  --c-text-2: #484b52;
+  --c-text-muted: #5f646d;
+  --c-placeholder: #767b85;
+  --c-accent: #191a1e;
+  --c-accent-fg: #fff;
+  --c-accent-soft: #eceef1;
+  --c-disabled-fill: #dcdee3;
+  --c-link: #1d4ed8;
+  --feature-window-border: #8f98a8;
+  --regen-ring: #d7dbe2;
+  --app-header-h: 4rem;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-bg: var(--c-bg);
+  --color-card: var(--c-card);
+  --color-card-2: var(--c-card-2);
+  --color-card-3: var(--c-card-3);
+  --color-line: var(--c-border);
+  --color-line-strong: var(--c-border-strong);
+  --color-ink: var(--c-text);
+  --color-ink-2: var(--c-text-2);
+  --color-muted: var(--c-text-muted);
+  --color-placeholder: var(--c-placeholder);
+  --color-accent: var(--c-accent);
+  --color-accent-fg: var(--c-accent-fg);
+  --color-disabled: var(--c-disabled-fill);
+  --color-link: var(--c-link);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
