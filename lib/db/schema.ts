@@ -71,6 +71,8 @@ export const fonts = pgTable(
     // Either an uploaded font file URL or a handmade glyph set (SVG paths keyed by character)
     fileUrl: text("file_url"),
     glyphs: jsonb("glyphs").$type<Record<string, string>>(),
+    // "Make your own font" caption style (CaptionStyleDef from lib/studio/types.ts)
+    style: jsonb("style"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("fonts_user_idx").on(t.userId)],
@@ -154,6 +156,20 @@ export const scheduledPosts = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("scheduled_status_time_idx").on(t.status, t.scheduledFor)],
+);
+
+// Saved generation-settings presets ("PRESETS", "SAVE AS PRESET…", "USE RECENT").
+export const presets = pgTable(
+  "presets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind").notNull().default("variations"), // variations | footage | recent
+    data: jsonb("data").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("presets_user_idx").on(t.userId)],
 );
 
 export const contactMessages = pgTable("contact_messages", {

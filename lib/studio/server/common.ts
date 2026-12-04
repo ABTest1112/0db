@@ -6,6 +6,7 @@ import { features, env } from "@/lib/env";
 import { handle, NotConfiguredError } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 import { deleteLocalFile, LOCAL_FILES_PREFIX } from "@/lib/storage/local";
+import { CAPTION_PRESET_IDS } from "@/lib/studio/types";
 
 export function requireDb() {
   if (!features.db) throw new NotConfiguredError("The database", ["DATABASE_URL"]);
@@ -133,11 +134,12 @@ export const lyricLineSchema = z.object({
 });
 export const lyricsSchema = z.array(lyricLineSchema).max(800);
 
-const captionStyle = z.enum(["bold-center", "karaoke", "word-pop", "typewriter", "lower-third", "outline", "boxed", "stacked"]);
-const look = z.enum(["none", "mono", "warm", "cool", "vhs", "grain", "contrast", "fade", "neon"]);
-const framing = z.enum(["fill", "fit", "zoom", "split", "pan"]);
-const aspect = z.enum(["9:16", "1:1", "4:5"]);
-const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const presetId = z.enum(CAPTION_PRESET_IDS);
+const grade = z.enum(["none", "vivid", "punch", "warm", "cool", "bw", "bright", "faded", "subtle"]);
+const frameFormat = z.enum(["portrait", "landscape", "photo", "square"]);
+const caseMode = z.enum(["as-is", "upper", "lower"]);
+const cssColor = z.string().max(40);
+const pacing = z.enum(["smart", "steady", "energy"]);
 
 export const clipSourceSchema = z.object({
   id: z.string().max(200),
@@ -146,49 +148,122 @@ export const clipSourceSchema = z.object({
   width: num.optional(),
   height: num.optional(),
   thumbnailUrl: z.string().max(2048).optional(),
-  kind: z.enum(["procedural", "stock", "upload", "local"]).optional(),
+  kind: z.enum(["procedural", "stock", "upload", "local", "pack"]).optional(),
   name: z.string().max(200).optional(),
+  packId: z.string().max(100).optional(),
+  attribution: z.string().max(500).optional(),
 });
 
 const segment = z.object({ start: time, end: time });
 
+export const captionStyleDefSchema = z.object({
+  face: z.string().max(120),
+  weight: num.min(100).max(1000),
+  italic: z.boolean(),
+  caseMode,
+  size: num.min(0.1).max(5),
+  tall: num.min(0.2).max(6),
+  wide: num.min(0.2).max(4),
+  shrinkLongLines: z.boolean(),
+  letterSpacing: num.min(-1).max(2),
+  lineHeight: num.min(0.5).max(3),
+  fill: cssColor,
+  outlineWeight: num.min(0).max(60),
+  outlineColor: cssColor,
+  shadowDistance: num.min(0).max(100),
+  shadowSoftness: num.min(0).max(1),
+  shadowColor: cssColor,
+  glow: num.min(0).max(1),
+  blur: num.min(0).max(1),
+  appear: z.enum(["word", "build", "line"]),
+  placement: z.enum(["fixed", "moving"]),
+  lines: z.enum(["one", "stack"]),
+  effect: z.string().max(40),
+  box: z.object({ color: cssColor, radius: num.min(0).max(200), padding: num.min(0).max(200) }).nullable().optional(),
+});
+
+const captionChoice = z.union([
+  z.object({ preset: presetId }),
+  z.object({ custom: captionStyleDefSchema, savedFontId: z.string().max(100).optional() }),
+]);
+
+const colorAdjust = z.object({
+  exposure: num.min(-1).max(1),
+  contrast: num.min(-1).max(1),
+  saturation: num.min(-1).max(1),
+  hue: num.min(-180).max(180),
+  warmth: num.min(-1).max(1),
+  fade: num.min(0).max(1),
+  grain: num.min(0).max(1),
+  effects: z.object({ lightLeak: z.boolean(), duotone: z.boolean(), vhs: z.boolean(), rgbSplit: z.boolean(), sharpen: z.boolean() }),
+});
+
+const cutFx = z.enum(["flash", "punch", "shake", "zoom", "glow", "blur", "glitch", "dolly"]);
+
 export const videoSpecSchema = z.object({
+  version: z.literal(2),
   seed: z.number().int(),
+  title: z.string().max(200).optional(),
   songId: z.string().max(100),
   audioUrl: z.string().max(2048),
   segment,
-  aspect,
   cuts: z
-    .array(z.object({ start: time, end: time, clipId: z.string().max(200), clipOffset: num.min(0).max(100000) }))
+    .array(
+      z.object({
+        start: time,
+        end: time,
+        clipId: z.string().max(200),
+        clipOffset: num.min(0).max(100000),
+        fx: cutFx.nullable().optional(),
+      }),
+    )
     .max(600),
-  lyrics: z.array(lyricLineSchema).max(300),
-  captionStyle,
-  look,
-  framing,
-  font: z.string().max(120),
-  textColor: color,
-  accentColor: color,
-  captionY: num.min(0).max(1),
-  captionScale: num.min(0.2).max(3),
-  clips: z.array(clipSourceSchema).max(200).optional(),
+  clips: z.array(clipSourceSchema).max(300),
   beats: z.array(time).max(4000).optional(),
+  lyrics: z.array(lyricLineSchema).max(300),
+  lyricsOn: z.boolean(),
+  caption: captionChoice,
+  lyricColor: cssColor.nullable(),
+  caseOverride: caseMode.nullable(),
+  reveal: z.enum(["line", "word", "single"]),
+  textPosition: num.min(0).max(1),
+  textSize: num.min(0.2).max(4),
+  rtl: z.boolean().optional(),
+  format: frameFormat,
+  zoom: num.min(0.2).max(4),
+  grade,
+  color: colorAdjust,
+  hook: z.object({ text: z.string().max(80), y: num.min(0).max(1).optional() }).nullable(),
   kept: z.boolean().optional(),
-  title: z.string().max(200).optional(),
+  pacingLabel: z.string().max(20).optional(),
+});
+
+const generationSchema = z.object({
+  presets: z.array(presetId).max(CAPTION_PRESET_IDS.length),
+  customStyles: z.array(captionStyleDefSchema).max(40),
+  grades: z.array(grade).max(9),
+  formats: z.array(frameFormat).max(4),
+  hookMode: z.enum(["none", "some", "all"]),
+  hookPool: z.array(z.string().max(80)).max(400).optional(),
+  cutEvery: num.min(0.2).max(30),
+  pacing,
+  count: z.number().int().min(1).max(48),
+  language: z.string().max(10).optional(),
 });
 
 export const batchSettingsSchema = z.object({
+  version: z.literal(2),
   segment,
-  collection: z.string().max(200),
-  clipIds: z.array(z.string().max(200)).max(500),
-  captionStyles: z.array(captionStyle).max(20),
-  looks: z.array(look).max(20),
-  framings: z.array(framing).max(20),
-  fonts: z.array(z.string().max(120)).max(50),
-  pacing: z.enum(["smart", "steady", "energy"]),
-  count: z.number().int().min(1).max(48),
-  aspect,
-  showLyrics: z.boolean(),
-  clips: z.array(clipSourceSchema).max(500).optional(),
+  footage: z
+    .array(
+      z.union([
+        z.object({ type: z.literal("pack"), packId: z.string().max(100) }),
+        z.object({ type: z.literal("own"), clipIds: z.array(z.string().max(200)).max(500) }),
+      ]),
+    )
+    .max(6),
+  clips: z.array(clipSourceSchema).max(800),
+  generation: generationSchema,
   analysis: z
     .object({
       bpm: num.min(0).max(400),

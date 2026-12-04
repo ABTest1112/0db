@@ -21,7 +21,7 @@ export const PLANS: Record<PlanId, Plan> = {
     name: "Free",
     monthlyPrice: 0,
     annualMonthlyPrice: 0,
-    exportsPerMonth: 3,
+    exportsPerMonth: 0,
     tiktokAccounts: 0,
     manager: false,
     transcription: true,
