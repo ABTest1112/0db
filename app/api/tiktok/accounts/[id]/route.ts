@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { and, eq, gte } from "drizzle-orm";
 import { z } from "zod";
-import { handle, jsonError } from "@/lib/api";
+import { handle } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
 import { features } from "@/lib/env";
-import { managerUser, ownedAccount } from "@/lib/manager/delivery";
+import { managerError, managerUser, ownedAccount } from "@/lib/manager/delivery";
 import { POST_TIME_RE, dateKeyInTz, isValidTimeZone, zonedTimeToUtc } from "@/lib/manager/time";
 import { getAccessToken } from "@/lib/tiktok/client";
 import { revokeToken } from "@/lib/tiktok/oauth";
@@ -24,9 +24,9 @@ export const PATCH = handle(async (request: Request, { params }: Ctx) => {
   const user = await managerUser();
   if (user instanceof Response) return user;
   const id = z.uuid().safeParse((await params).id);
-  if (!id.success) return jsonError("Account not found", 404);
+  if (!id.success) return managerError("account_not_found", 404);
   const account = await ownedAccount(user.id, id.data);
-  if (!account) return jsonError("Account not found", 404);
+  if (!account) return managerError("account_not_found", 404);
 
   const body = patchSchema.parse(await request.json());
   const db = getDb();
@@ -66,12 +66,12 @@ export const PATCH = handle(async (request: Request, { params }: Ctx) => {
 
 export const DELETE = handle(async (_request: Request, { params }: Ctx) => {
   // No plan gate: users who downgraded must still be able to disconnect.
-  if (!features.db) return jsonError("Database is not configured. Set DATABASE_URL.", 503, { notConfigured: true });
+  if (!features.db) return managerError("db_not_configured", 503, { notConfigured: true });
   const user = await requireUser();
   const id = z.uuid().safeParse((await params).id);
-  if (!id.success) return jsonError("Account not found", 404);
+  if (!id.success) return managerError("account_not_found", 404);
   const account = await ownedAccount(user.id, id.data);
-  if (!account) return jsonError("Account not found", 404);
+  if (!account) return managerError("account_not_found", 404);
 
   let revoked = false;
   if (features.tiktok) {

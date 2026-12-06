@@ -1,8 +1,287 @@
-// Namespace "marketing". Fill `en` and mirror every key in `he`.
+// Namespace "marketing": home sections (except the hero/CTA), About and Contact.
 import type { Messages } from "../config";
 
-const en = {};
+const en = {
+  how: {
+    eyebrow: "How it works",
+    title: "From finished track to posted clip.",
+    stepSr: "Step {n}: ",
+    steps: [
+      {
+        title: "Set it up once",
+        body: "Pick the part of the track you want and point the batch at a collection of clips. Your lyrics are transcribed and timed for you while you set it up, so nothing is typed by hand.",
+      },
+      {
+        title: "Choose what gets varied",
+        body: "Pick the caption styles, looks, and framings the batch is allowed to draw from. Every version lands its own cuts on the beat, so no two come out the same.",
+      },
+      {
+        title: "Keep the ones that land",
+        body: "A wall of finished videos comes back, each previewed the way your audience will see it. Edit any one of them, then export the keepers as clean MP4s for Reels, TikTok, and Shorts.",
+      },
+    ],
+  },
+  manager: {
+    eyebrow: "Manager",
+    title: "Post every day, without the daily work.",
+    body: "Link your batches to your TikTok accounts and pick a week of videos at once. Manager sends one a day to each account's TikTok inbox, ready for you to post.",
+    bullets: ["Schedule a week, or send one now", "A check on the calendar once it’s posted"],
+    cta: "Try it out",
+    soon: "Instagram coming soon.",
+    figureLabel:
+      "Manager: two TikTok account pages and a week of videos, posted days checked and today's waiting in the TikTok inbox.",
+    mock: {
+      title: "Manager",
+      accounts: "2 accounts",
+      live: "Live",
+      drafts: "1 draft needs you",
+      nextPost: "Next post",
+      nextMain: "Today 18:00",
+      nextClips: "Today 20:00",
+      thisWeek: "This week",
+      posted: "Posted",
+      inInbox: "In your inbox",
+      days: ["Mon", "Tue", "Wed", "Today", "Fri", "Sat", "Sun"],
+      toastTitle: "Today's video is in your TikTok inbox",
+      toastBody: "@yourclips · press Post when you're ready",
+    },
+  },
+  features: {
+    eyebrow: "What’s inside",
+    title: "One studio, everything included.",
+    items: [
+      {
+        title: "Cuts that hit the beat",
+        body: "Automatic beat detection with smart, steady, or energy-driven pacing, so every cut lands on the music.",
+      },
+      {
+        title: "Lyric captions, written for you",
+        body: "Your words are transcribed and timed automatically, straight from the song. No typing, no lining anything up by hand.",
+      },
+      {
+        title: "Fonts you make yourself",
+        body: "Make a caption font of your own on a computer, then use it on any video or batch.",
+      },
+    ],
+    pacingLabel: "Cut pacing",
+    pacing: { smart: "Smart", steady: "Steady", energy: "Energy" },
+    lyrics: [
+      { t: "0:12.4", words: ["the", "city's", "asleep", "but", "i'm"] },
+      { t: "0:14.1", words: ["wide", "awake", "in", "the", "static"] },
+      { t: "0:16.0", words: ["say", "it", "back", "to", "me", "slow"] },
+    ],
+  },
+  editor: {
+    eyebrow: "One at a time",
+    title: "Or take the wheel yourself.",
+    body: "Every version opens in the full editor. Move a cut, retime a word, change a look, and what you are watching is what exports. Nothing you touch by hand becomes a special case.",
+    cta: "Get started",
+    mock: {
+      look: "Look",
+      caption: "Caption",
+      captionOptions: ["Bold", "Lyric", "Block", "Serif"],
+      framing: "Framing",
+      framingOptions: ["Fill", "Fit", "Zoom"],
+      wordTiming: "Word timing",
+      clips: "Clips",
+      words: "Words",
+      audio: "Audio",
+    },
+  },
+  reviews: {
+    eyebrow: "Reviews",
+    title: "What artists are saying.",
+    outOf: "out of 5",
+    from: "from {count} reviews",
+    stars: "{count} out of 5 stars",
+    plans: { Artist: "Artist", Pro: "Pro" },
+  },
+  about: {
+    metaTitle: "About · 0dB.studio",
+    metaDescription:
+      "0dB.studio turns a finished track into a week of captioned, beat-cut videos for independent artists.",
+    eyebrow: "About",
+    title: "Upload the song, pick footage, post the result.",
+    paragraphs: [
+      "0dB.studio is built for independent artists who would rather be making the next record than editing promo for the last one. You bring a finished track; the studio turns it into a batch of short, captioned videos that cut on the beat and are ready for Reels, TikTok, and Shorts.",
+      "Lyrics are transcribed and timed straight from the song, footage is matched to the music, and every version comes out a little different, so one upload is enough for a week of posts. Keep the ones that land, tweak anything in the full editor, and let Manager send them out one day at a time.",
+      "We are a small team that cares about one thing: making it easier to put your music in front of people. If something gets in the way of that, we want to hear about it.",
+    ],
+    explore: "Explore the studio",
+    contact: "Get in touch",
+    instagram: "Instagram",
+  },
+  contact: {
+    metaTitle: "Contact · 0dB.studio",
+    metaDescription: "Have an issue or a suggestion? Send the 0dB.studio team a message.",
+    eyebrow: "Contact",
+    title: "Have an issue or a suggestion?",
+    preferEmail: "Prefer email?",
+    form: {
+      name: "Name",
+      email: "Email",
+      message: "Message",
+      placeholder: "Tell us what happened, or what you'd like to see.",
+      send: "Send message",
+      sending: "Sending…",
+      sentTitle: "Message sent.",
+      sentBody: "Thanks for reaching out. We read everything and will reply by email.",
+      another: "Send another",
+    },
+    errors: {
+      generic: "Something went wrong. Please try again.",
+      invalid: "Invalid request",
+      name_required: "Please enter your name",
+      name_too_long: "Name must be 100 characters or fewer",
+      email_invalid: "Enter a valid email address",
+      message_too_short: "Message must be at least 10 characters",
+      message_too_long: "Message must be 5000 characters or fewer",
+      rate_limited: "You've sent a few messages already. Please try again in a few minutes.",
+      not_configured: "The contact form isn't set up yet. Please email us directly at {email}.",
+      send_failed: "We couldn't send your message. Please email us at {email}.",
+    },
+  },
+};
 
-const he: Messages<typeof en> = {};
+const he: Messages<typeof en> = {
+  how: {
+    eyebrow: "איך זה עובד",
+    title: "מהטראק הגמור לקליפ שעולה לאוויר.",
+    stepSr: "שלב {n}: ",
+    steps: [
+      {
+        title: "מגדירים פעם אחת",
+        body: "בוחרים את הקטע מהטראק ומכוונים את הבאץ' לאוסף קליפים. בזמן שאתם מגדירים, המילים מתומללות ומתוזמנות בשבילכם, כך שלא צריך להקליד כלום ידנית.",
+      },
+      {
+        title: "בוחרים מה ישתנה",
+        body: "בוחרים מאילו סגנונות כתוביות, לוקים ומסגורים הבאץ' יכול לשאוב. כל גרסה חותכת על הביט בדרך משלה, כך שאין שתיים שיוצאות אותו דבר.",
+      },
+      {
+        title: "שומרים את אלה שעובדים",
+        body: "מקבלים קיר של סרטונים מוכנים, כל אחד בתצוגה מקדימה בדיוק כמו שהקהל שלכם יראה אותו. עורכים כל סרטון שרוצים ומייצאים את הטובים כקובצי MP4 נקיים ל-Reels, ל-TikTok ול-Shorts.",
+      },
+    ],
+  },
+  manager: {
+    eyebrow: "מנהל פרסומים",
+    title: "מפרסמים כל יום, בלי העבודה היומיומית.",
+    body: "מחברים את הבאצ'ים לחשבונות ה-TikTok ובוחרים שבוע שלם של סרטונים בבת אחת. מנהל הפרסומים שולח סרטון אחד ביום לתיבת הדואר ב-TikTok של כל חשבון, מוכן לפרסום.",
+    bullets: ["מתזמנים שבוע שלם, או שולחים אחד עכשיו", "וי בלוח השנה ברגע שהסרטון עולה"],
+    cta: "לנסות עכשיו",
+    soon: "Instagram בקרוב.",
+    figureLabel:
+      "מנהל הפרסומים: שני חשבונות TikTok ושבוע של סרטונים, הימים שפורסמו מסומנים ב-וי והסרטון של היום מחכה בתיבת הדואר ב-TikTok.",
+    mock: {
+      title: "מנהל פרסומים",
+      accounts: "2 חשבונות",
+      live: "פעיל",
+      drafts: "טיוטה אחת מחכה לכם",
+      nextPost: "הפרסום הבא",
+      nextMain: "היום 18:00",
+      nextClips: "היום 20:00",
+      thisWeek: "השבוע",
+      posted: "פורסם",
+      inInbox: "בתיבת הדואר",
+      days: ["א׳", "ב׳", "ג׳", "היום", "ה׳", "ו׳", "ש׳"],
+      toastTitle: "הסרטון של היום מחכה בתיבת הדואר ב-TikTok",
+      toastBody: "‎@yourclips · לוחצים Post כשמוכנים",
+    },
+  },
+  features: {
+    eyebrow: "מה יש בפנים",
+    title: "סטודיו אחד, הכול כלול.",
+    items: [
+      {
+        title: "חיתוכים שנוחתים על הביט",
+        body: "זיהוי ביט אוטומטי עם קצב חכם, יציב או אנרגטי, כך שכל חיתוך נוחת בדיוק על המוזיקה.",
+      },
+      {
+        title: "כתוביות שנכתבות בשבילכם",
+        body: "המילים שלכם מתומללות ומתוזמנות אוטומטית, ישר מהשיר. בלי להקליד ובלי ליישר שום דבר ידנית.",
+      },
+      {
+        title: "גופנים שאתם מעצבים בעצמכם",
+        body: "מעצבים גופן כתוביות משלכם במחשב, ומשתמשים בו בכל סרטון או באץ'.",
+      },
+    ],
+    pacingLabel: "קצב החיתוכים",
+    pacing: { smart: "חכם", steady: "יציב", energy: "אנרגטי" },
+    lyrics: [
+      { t: "0:12.4", words: ["העיר", "כבר", "ישנה", "ורק", "אני"] },
+      { t: "0:14.1", words: ["ער", "לגמרי", "בתוך", "הרעש"] },
+      { t: "0:16.0", words: ["תגידי", "לי", "את", "זה", "לאט"] },
+    ],
+  },
+  editor: {
+    eyebrow: "אחד-אחד",
+    title: "או שתיקחו את ההגה בעצמכם.",
+    body: "כל גרסה נפתחת בעורך המלא. מזיזים חיתוך, מתזמנים מחדש מילה, מחליפים לוק, ומה שרואים זה בדיוק מה שמיוצא. שום דבר שנגעתם בו ידנית לא הופך למקרה מיוחד.",
+    cta: "מתחילים",
+    mock: {
+      look: "לוק",
+      caption: "כתוביות",
+      captionOptions: ["בולט", "ליריקה", "בלוק", "סריף"],
+      framing: "מסגור",
+      framingOptions: ["מילוי", "התאמה", "זום"],
+      wordTiming: "תזמון מילה",
+      clips: "קליפים",
+      words: "מילים",
+      audio: "אודיו",
+    },
+  },
+  reviews: {
+    eyebrow: "ביקורות",
+    title: "מה אומרים האמנים.",
+    outOf: "מתוך 5",
+    from: "מתוך {count} ביקורות",
+    stars: "{count} מתוך 5 כוכבים",
+    plans: { Artist: "Artist", Pro: "Pro" },
+  },
+  about: {
+    metaTitle: "אודות · 0dB.studio",
+    metaDescription: "0dB.studio הופך טראק גמור לשבוע שלם של סרטונים עם כתוביות, חתוכים על הביט, לאמנים עצמאיים.",
+    eyebrow: "אודות",
+    title: "מעלים את השיר, בוחרים פוטג', מפרסמים את התוצאה.",
+    paragraphs: [
+      "0dB.studio נבנה בשביל אמנים עצמאיים שמעדיפים לעבוד על התקליט הבא במקום לערוך פרומו לקודם. אתם מביאים טראק גמור, והסטודיו הופך אותו לבאץ' של סרטונים קצרים עם כתוביות, שחותכים על הביט ומוכנים ל-Reels, ל-TikTok ול-Shorts.",
+      "המילים מתומללות ומתוזמנות ישר מהשיר, הפוטג' מותאם למוזיקה, וכל גרסה יוצאת קצת אחרת, כך שהעלאה אחת מספיקה לשבוע שלם של פוסטים. שומרים את מה שעובד, משייפים כל פרט בעורך המלא, ונותנים למנהל הפרסומים לשלוח אותם יום אחרי יום.",
+      "אנחנו צוות קטן שאכפת לו מדבר אחד: להקל עליכם להביא את המוזיקה שלכם לאנשים. אם משהו מפריע לזה, אנחנו רוצים לשמוע.",
+    ],
+    explore: "לסיור בסטודיו",
+    contact: "דברו איתנו",
+    instagram: "Instagram",
+  },
+  contact: {
+    metaTitle: "צור קשר · 0dB.studio",
+    metaDescription: "נתקלתם בבעיה או שיש לכם הצעה? שלחו הודעה לצוות של 0dB.studio.",
+    eyebrow: "צור קשר",
+    title: "נתקלתם בבעיה או שיש לכם הצעה?",
+    preferEmail: "מעדיפים מייל?",
+    form: {
+      name: "שם",
+      email: "אימייל",
+      message: "הודעה",
+      placeholder: "ספרו לנו מה קרה, או מה הייתם רוצים לראות.",
+      send: "שליחת ההודעה",
+      sending: "שולחים…",
+      sentTitle: "ההודעה נשלחה.",
+      sentBody: "תודה שפניתם אלינו. אנחנו קוראים כל הודעה ונחזור אליכם במייל.",
+      another: "לשליחת הודעה נוספת",
+    },
+    errors: {
+      generic: "משהו השתבש. נסו שוב.",
+      invalid: "הבקשה לא תקינה",
+      name_required: "נא להזין שם",
+      name_too_long: "השם יכול להכיל עד 100 תווים",
+      email_invalid: "נא להזין כתובת אימייל תקינה",
+      message_too_short: "ההודעה צריכה להכיל לפחות 10 תווים",
+      message_too_long: "ההודעה יכולה להכיל עד 5000 תווים",
+      rate_limited: "כבר שלחתם כמה הודעות. נסו שוב בעוד כמה דקות.",
+      not_configured: "טופס יצירת הקשר עוד לא הוגדר. אפשר לכתוב לנו ישירות לכתובת {email}.",
+      send_failed: "לא הצלחנו לשלוח את ההודעה. אפשר לכתוב לנו לכתובת {email}.",
+    },
+  },
+};
 
 export default { en, he };

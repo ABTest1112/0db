@@ -1,0 +1,32 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { getMessages } from "@/lib/i18n/server";
+import { getStudioEnv } from "@/lib/studio/server/env";
+import { AppShell } from "@/components/app-shell/app-shell";
+import { ExportQueueProvider } from "@/components/studio/export-queue";
+import { BatchWall } from "@/components/studio/batch/batch-wall";
+import { PageSpinner } from "@/components/studio/page-spinner";
+
+type Props = { params: Promise<{ id: string }> };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const m = await getMessages("batch");
+  return { title: `${m.meta.title} — 0dB.studio` };
+}
+
+async function Loader({ params }: Props) {
+  const [{ id }, env] = await Promise.all([params, getStudioEnv()]);
+  return <BatchWall id={decodeURIComponent(id)} env={env} />;
+}
+
+export default function BatchPage({ params }: Props) {
+  return (
+    <AppShell defaultCollapsed>
+      <ExportQueueProvider>
+        <Suspense fallback={<PageSpinner />}>
+          <Loader params={params} />
+        </Suspense>
+      </ExportQueueProvider>
+    </AppShell>
+  );
+}

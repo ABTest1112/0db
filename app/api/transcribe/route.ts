@@ -17,8 +17,15 @@ type WhisperResponse = {
   segments?: { start: number; end: number; text: string }[];
 };
 
-// Receives a short 16 kHz mono WAV of the selected part and returns timed lyric lines
-// relative to the start of that audio.
+// Lets the client choose between server transcription and in-browser Whisper.
+export function GET() {
+  return NextResponse.json({ server: features.transcription });
+}
+
+const LANGUAGE = /^[a-z]{2,3}$/;
+
+// Receives a 16 kHz mono WAV and returns timed words + lyric lines relative to the start of that audio.
+// Optional `language` (ISO 639-1, e.g. "he"); omitted or "auto" lets Whisper detect it.
 export const POST = route(async (req: Request) => {
   if (!features.transcription) throw new NotConfiguredError("Lyric transcription", ["GROQ_API_KEY or OPENAI_API_KEY"]);
   const user = await getCurrentUser().catch(() => null);
@@ -36,6 +43,8 @@ export const POST = route(async (req: Request) => {
   if (!(file instanceof File)) throw new HttpError(400, "Attach the audio as `file`.");
   if (file.size === 0 || file.size > MAX_BYTES) throw new HttpError(413, "Audio clip is too large to transcribe.");
   if (file.type && !file.type.startsWith("audio/")) throw new HttpError(415, "Only audio can be transcribed.");
+  const rawLang = form?.get("language");
+  const language = typeof rawLang === "string" && LANGUAGE.test(rawLang) ? rawLang : null;
 
   // Groq (free tier) is preferred; both speak the same OpenAI-compatible API.
   const groq = Boolean(env.GROQ_API_KEY);
@@ -45,6 +54,7 @@ export const POST = route(async (req: Request) => {
   body.append("response_format", "verbose_json");
   body.append("timestamp_granularities[]", "word");
   body.append("timestamp_granularities[]", "segment");
+  if (language) body.append("language", language);
 
   const endpoint = groq
     ? "https://api.groq.com/openai/v1/audio/transcriptions"
@@ -62,5 +72,22 @@ export const POST = route(async (req: Request) => {
   const data = (await res.json()) as WhisperResponse;
   const words: TimedWord[] = (data.words ?? []).map((w) => ({ text: w.word, start: w.start, end: w.end }));
   const segments: TimedSegment[] = (data.segments ?? []).map((s) => ({ start: s.start, end: s.end, text: s.text }));
-  return NextResponse.json({ language: data.language ?? null, text: data.text ?? "", lines: groupWords(words, segments) });
+  return NextResponse.json({
+    language: toCode(data.language) ?? language,
+    text: data.text ?? "",
+    words,
+    lines: groupWords(words, segments),
+  });
 });
+
+// verbose_json reports the language as an English name ("hebrew"); store ISO codes.
+const NAME_TO_CODE: Record<string, string> = {
+  english: "en", hebrew: "he", spanish: "es", french: "fr", german: "de", portuguese: "pt", arabic: "ar", russian: "ru",
+  japanese: "ja", korean: "ko", italian: "it", dutch: "nl", turkish: "tr", hindi: "hi", chinese: "zh", polish: "pl",
+};
+function toCode(lang: string | undefined) {
+  if (!lang) return null;
+  const l = lang.toLowerCase();
+  return LANGUAGE.test(l) ? l : (NAME_TO_CODE[l] ?? null);
+}
+

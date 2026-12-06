@@ -2,12 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocale, useMessages } from "@/lib/i18n/client";
+import { fmt } from "@/lib/i18n/config";
+import { formatSlot } from "@/lib/manager/time";
 import type { AccountSummary, LibraryBatch, LibraryVideo, SchedulePreview, WeekView } from "@/lib/manager/types";
 import { AccountPanel } from "./account-panel";
 import { CalendarIcon, RefreshIcon, SendIcon, SpinnerIcon } from "./icons";
 import { ScheduleModal } from "./schedule-modal";
 import { SendNowModal } from "./send-now-modal";
-import { Toast, apiFetch, btn, cx, type ToastData } from "./ui";
+import { Toast, btn, cx, useApi, type ToastData } from "./ui";
 import { WeekCalendar, type CalendarAction } from "./week-calendar";
 
 export type ManagerFlash = { title: string; body?: string; tone?: "success" | "error" | "info" };
@@ -32,6 +35,10 @@ export function ManagerApp({
   flash: ManagerFlash | null;
 }) {
   const router = useRouter();
+  const m = useMessages("manager");
+  const t = m.toast;
+  const locale = useLocale();
+  const apiFetch = useApi();
   const demo = mode === "demo";
   const [selectedId, setSelectedId] = useState<string | null>(initialAccountId);
   const [weekKey, setWeekKey] = useState<string | undefined>(undefined);
@@ -78,12 +85,12 @@ export function ManagerApp({
     apiFetch<{ week: WeekView }>(`/api/manager/schedule?${qs}`).then((res) => {
       if (cancelled) return;
       if (res.ok) setWeek(res.data.week);
-      else notify("Couldn't load the calendar", res.error, "error");
+      else notify(t.loadFailed, res.error, "error");
     });
     return () => {
       cancelled = true;
     };
-  }, [demo, selectedAccountId, weekKey, reloadTick, notify]);
+  }, [demo, selectedAccountId, weekKey, reloadTick, notify, apiFetch, t]);
 
   const pollStatuses = useCallback(
     async (manual: boolean) => {
@@ -91,19 +98,20 @@ export function ManagerApp({
       const res = await apiFetch<{ updated: number; checked: number }>("/api/manager/refresh", { method: "POST" });
       setRefreshing(false);
       if (!res.ok) {
-        if (manual) notify("Couldn't check TikTok", res.error, "error");
+        if (manual) notify(t.checkFailed, res.error, "error");
         return;
       }
       if (res.data.updated > 0) reload();
       if (manual) {
+        const n = res.data.checked;
         notify(
-          res.data.updated ? "Statuses updated" : "Everything is up to date",
-          res.data.checked ? `Checked ${res.data.checked} video${res.data.checked === 1 ? "" : "s"} on TikTok.` : undefined,
+          res.data.updated ? t.statusesUpdated : t.upToDate,
+          n ? fmt(n === 1 ? t.checkedOne : t.checkedMany, { n }) : undefined,
           "info",
         );
       }
     },
-    [notify, reload],
+    [notify, reload, apiFetch, t],
   );
 
   // Auto-check drafts sitting in TikTok inboxes so posted ones get their check mark.
@@ -115,14 +123,14 @@ export function ManagerApp({
   }, [demo, tiktokEnabled, hasInFlight, pollStatuses]);
 
   async function sendNow(body: { accountId: string; videoId?: string; postId?: string }) {
-    notify("Sending to TikTok…", "Uploading the video to the account's inbox.", "info");
+    notify(t.sending, t.sendingBody, "info");
     const res = await apiFetch<{ username: string }>("/api/manager/send-now", { method: "POST", body });
     if (!res.ok) {
-      notify("Couldn't send to TikTok", res.error, "error");
+      notify(t.sendFailed, res.error, "error");
       reload();
       return false;
     }
-    notify("Today's video is in your TikTok inbox", `@${res.data.username} · press Post when you're ready`);
+    notify(t.sent, fmt(t.sentBody, { username: res.data.username }));
     reload();
     return true;
   }
@@ -138,19 +146,19 @@ export function ManagerApp({
         return sendNow({ accountId: selected.id, videoId: a.videoId });
       case "swap":
         res = await apiFetch(`/api/manager/posts/${a.postId}`, { method: "PATCH", body: { videoId: a.videoId } });
-        message = "Video swapped";
+        message = t.swapped;
         break;
       case "move":
         res = await apiFetch(`/api/manager/posts/${a.postId}`, { method: "PATCH", body: { date: a.date } });
-        message = "Moved to the new day";
+        message = t.moved;
         break;
       case "markPosted":
         res = await apiFetch(`/api/manager/posts/${a.postId}`, { method: "PATCH", body: { status: "posted" } });
-        message = "Marked as posted";
+        message = t.markedPosted;
         break;
       case "unschedule":
         res = await apiFetch(`/api/manager/posts/${a.postId}`, { method: "DELETE" });
-        message = "Unscheduled";
+        message = t.unscheduled;
         break;
       case "scheduleHere": {
         const r = await apiFetch<{ preview: SchedulePreview }>("/api/manager/schedule", {
@@ -159,7 +167,10 @@ export function ManagerApp({
         });
         res = r;
         const item = r.ok ? r.data.preview.items[0] : undefined;
-        message = item && item.date !== a.date ? `That slot was taken or passed. Scheduled for ${item.label}` : "Scheduled";
+        message =
+          item && item.date !== a.date
+            ? fmt(t.slotTaken, { slot: formatSlot(item.slot, locale, m.slot) })
+            : t.scheduled;
         break;
       }
     }
@@ -179,7 +190,7 @@ export function ManagerApp({
     <div className={cx(demo && "select-none")}>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={btn.primary} disabled={actionsDisabled} onClick={() => setModal("schedule")}>
-          <CalendarIcon /> Schedule a week
+          <CalendarIcon /> {m.toolbar.schedule}
         </button>
         <button
           type="button"
@@ -187,15 +198,15 @@ export function ManagerApp({
           disabled={actionsDisabled || !tiktokEnabled}
           onClick={() => setModal("send")}
         >
-          <SendIcon /> Send one now
+          <SendIcon className="rtl:-scale-x-100" /> {m.toolbar.sendOne}
         </button>
         <button
           type="button"
-          className={cx(btn.ghost, "ml-auto")}
+          className={cx(btn.ghost, "ms-auto")}
           disabled={demo || !tiktokEnabled || refreshing || !accounts.length}
           onClick={() => void pollStatuses(true)}
         >
-          {refreshing ? <SpinnerIcon /> : <RefreshIcon />} Check TikTok
+          {refreshing ? <SpinnerIcon /> : <RefreshIcon />} {m.toolbar.check}
         </button>
       </div>
 
@@ -213,7 +224,7 @@ export function ManagerApp({
           notify={notify}
         />
         <WeekCalendar
-          title={selected ? `@${selected.username}` : "Calendar"}
+          title={selected ? `@${selected.username}` : m.calendar.calendar}
           week={shownWeek}
           loading={loading}
           disabled={demo}
@@ -233,10 +244,7 @@ export function ManagerApp({
           notify={notify}
           onDone={(created) => {
             setModal(null);
-            notify(
-              `Scheduled ${created} video${created === 1 ? "" : "s"}`,
-              "Manager sends one a day to each account's TikTok inbox.",
-            );
+            notify(fmt(created === 1 ? t.scheduledOne : t.scheduledMany, { n: created }), t.scheduledBody);
             reload();
           }}
         />

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { schema } from "@/lib/db";
@@ -46,4 +46,22 @@ export const POST = route(async (req: Request) => {
     })
     .returning();
   return NextResponse.json({ clip }, { status: 201 });
+});
+
+const patchSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(500),
+  collection: z.string().trim().min(1).max(200),
+});
+
+// Name a set of clips so it shows up under "Your scenepacks".
+export const PATCH = route(async (req: Request) => {
+  const db = requireDb();
+  const user = await requireUser();
+  const body = patchSchema.parse(await req.json());
+  const clips = await db
+    .update(schema.clips)
+    .set({ collection: body.collection })
+    .where(and(eq(schema.clips.userId, user.id), inArray(schema.clips.id, body.ids)))
+    .returning();
+  return NextResponse.json({ clips });
 });

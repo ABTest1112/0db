@@ -1,4 +1,4 @@
-export type Review = { name: string; plan: "Artist" | "Pro"; stars: number; body: string };
+export type Review = { name: string; plan: "Artist" | "Pro"; stars: number; body: string; lang?: string };
 
 export const reviews: Review[] = [
   { name: "Simon", plan: "Artist", stars: 5, body: "Super fast way to batch visualizers for my releases. Saves me hours of promo work every week." },
@@ -22,7 +22,7 @@ export const reviews: Review[] = [
   { name: "Rismel", plan: "Pro", stars: 5, body: "Amazing app I love it it’s the best" },
   { name: "Alex", plan: "Artist", stars: 5, body: "Great features easy to use" },
   { name: "lecuprannivve", plan: "Pro", stars: 5, body: "LIFE SAVING TOOL THANKS ALOT" },
-  { name: "Andres", plan: "Artist", stars: 5, body: "Muy buena app para creadores" },
+  { name: "Andres", plan: "Artist", stars: 5, body: "Muy buena app para creadores", lang: "es" },
   { name: "Dannfer", plan: "Artist", stars: 5, body: "Is amazing and Is beautiful" },
   { name: "ILMO", plan: "Artist", stars: 5, body: "thank u this is insane sehr gut" },
   { name: "Kanaurd", plan: "Artist", stars: 5, body: "a goood a app i love it going keep using it" },

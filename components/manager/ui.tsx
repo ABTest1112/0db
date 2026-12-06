@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useMessages } from "@/lib/i18n/client";
+import { errorToken, localizeError, type ManagerErrors } from "@/lib/manager/errors";
 import type { AccountPillKind } from "@/lib/manager/types";
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -18,11 +20,25 @@ export const btn = {
     "inline-flex items-center justify-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50",
 };
 
-export const eyebrow = "text-[11px] font-semibold uppercase tracking-[0.14em] text-muted";
+export const eyebrow = "text-[11px] font-semibold uppercase tracking-[0.14em] text-muted rtl:text-xs rtl:tracking-normal";
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string; status: number; body?: Record<string, unknown> };
 
-export async function apiFetch<T>(url: string, init?: { method?: string; body?: unknown }): Promise<ApiResult<T>> {
+// Turns any API failure into a message in the viewer's language.
+function apiErrorText(status: number, json: Record<string, unknown>, errors: ManagerErrors): string {
+  if (typeof json.token === "string") return localizeError(json.token, errors);
+  if (status === 401) return errors.sign_in;
+  if (Array.isArray(json.issues)) return errors.invalid;
+  if (json.notConfigured) return errors.tiktok_not_configured;
+  if (status >= 500) return errors.generic;
+  return typeof json.error === "string" ? json.error : localizeError(errorToken("request_failed", status), errors);
+}
+
+export async function apiFetch<T>(
+  url: string,
+  init: { method?: string; body?: unknown } | undefined,
+  errors: ManagerErrors,
+): Promise<ApiResult<T>> {
   try {
     const res = await fetch(url, {
       method: init?.method ?? "GET",
@@ -30,14 +46,29 @@ export async function apiFetch<T>(url: string, init?: { method?: string; body?: 
       body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
     });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!res.ok) {
-      const error = typeof json.error === "string" ? json.error : `Request failed (${res.status})`;
-      return { ok: false, error, status: res.status, body: json };
-    }
+    if (!res.ok) return { ok: false, error: apiErrorText(res.status, json, errors), status: res.status, body: json };
     return { ok: true, data: json as T };
   } catch {
-    return { ok: false, error: "Network error. Check your connection.", status: 0 };
+    return { ok: false, error: errors.network, status: 0 };
   }
+}
+
+/** `apiFetch` bound to the current locale's error messages. */
+export function useApi() {
+  const errors = useMessages("manager").errors;
+  return useCallback(
+    <T,>(url: string, init?: { method?: string; body?: unknown }) => apiFetch<T>(url, init, errors),
+    [errors],
+  );
+}
+
+/** Directional arrow for inline links ("Export first →"), mirrored in RTL. */
+export function Arrow() {
+  return (
+    <span aria-hidden className="inline-block rtl:-scale-x-100">
+      →
+    </span>
+  );
 }
 
 export function Modal({
@@ -57,6 +88,7 @@ export function Modal({
   footer?: ReactNode;
   wide?: boolean;
 }) {
+  const m = useMessages("manager").ui;
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -66,7 +98,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 backdrop-blur-sm sm:items-center sm:p-6">
-      <button aria-label="Close" className="absolute inset-0 cursor-default" onClick={onClose} />
+      <button aria-label={m.close} className="absolute inset-0 cursor-default" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
@@ -79,9 +111,9 @@ export function Modal({
         <div className="flex items-start justify-between gap-4 border-b border-line/30 px-6 py-5">
           <div>
             {eyebrowText && <p className={eyebrow}>{eyebrowText}</p>}
-            <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">{title}</h2>
+            <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink rtl:tracking-normal">{title}</h2>
           </div>
-          <button onClick={onClose} className={btn.ghost} aria-label="Close dialog">
+          <button onClick={onClose} className={btn.ghost} aria-label={m.closeDialog}>
             ✕
           </button>
         </div>
@@ -95,6 +127,7 @@ export function Modal({
 export type ToastData = { id: number; title: string; body?: string; tone?: "success" | "error" | "info" };
 
 export function Toast({ toast, onDone }: { toast: ToastData | null; onDone: () => void }) {
+  const m = useMessages("manager").ui;
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(onDone, toast.tone === "error" ? 9000 : 6000);
@@ -121,7 +154,7 @@ export function Toast({ toast, onDone }: { toast: ToastData | null; onDone: () =
           <p className="text-sm font-semibold text-ink">{toast.title}</p>
           {toast.body && <p className="mt-0.5 text-sm text-muted">{toast.body}</p>}
         </div>
-        <button onClick={onDone} className="ml-2 text-sm text-placeholder hover:text-ink" aria-label="Dismiss">
+        <button onClick={onDone} className="ms-2 text-sm text-placeholder hover:text-ink" aria-label={m.dismiss}>
           ✕
         </button>
       </div>

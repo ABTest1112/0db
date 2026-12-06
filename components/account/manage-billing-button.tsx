@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useMessages } from "@/lib/i18n/client";
 
-export function ManageBillingButton({ label = "Manage billing" }: { label?: string }) {
+export function ManageBillingButton({ label }: { label: string }) {
+  const m = useMessages("account").plan;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -11,18 +13,14 @@ export function ManageBillingButton({ label = "Manage billing" }: { label?: stri
     setError(null);
     try {
       const res = await fetch("/api/billing/portal", { method: "POST" });
-      const data: { url?: string; error?: string } = await res.json().catch(() => ({}));
+      const data: { url?: string } = await res.json().catch(() => ({}));
       if (res.ok && data.url) {
         window.location.assign(data.url);
         return;
       }
-      setError(
-        res.status === 503
-          ? "Billing isn't configured yet — add your Polar keys."
-          : (data.error ?? "Couldn't open billing. Please try again."),
-      );
+      setError(res.status === 503 ? m.errors.notConfigured : res.status === 404 ? m.errors.noAccount : m.errors.generic);
     } catch {
-      setError("Network error. Check your connection and try again.");
+      setError(m.errors.network);
     }
     setPending(false);
   }
@@ -36,7 +34,7 @@ export function ManageBillingButton({ label = "Manage billing" }: { label?: stri
         aria-busy={pending}
         className="inline-flex h-11 items-center justify-center rounded-full bg-ink px-6 text-xs font-semibold uppercase tracking-[0.14em] text-white shadow-sm transition hover:-translate-y-px hover:bg-ink/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0"
       >
-        {pending ? "Opening…" : label}
+        {pending ? m.opening : label}
       </button>
       {error && (
         <p role="status" className="text-xs text-red-700">

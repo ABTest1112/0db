@@ -3,16 +3,26 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
-import { deleteBlobs, glyphsSchema, notFound, requireDb, route, type IdParams } from "@/lib/studio/server/common";
+import { captionStyleDefSchema, deleteBlobs, notFound, requireDb, route, type IdParams } from "@/lib/studio/server/common";
 
 function validId(id: string) {
   if (!z.string().uuid().safeParse(id).success) throw notFound();
 }
 
-const patchSchema = z.object({
-  name: z.string().trim().min(1).max(80).optional(),
-  glyphs: glyphsSchema.optional(),
-});
+const columns = {
+  id: schema.fonts.id,
+  name: schema.fonts.name,
+  fileUrl: schema.fonts.fileUrl,
+  style: schema.fonts.style,
+  createdAt: schema.fonts.createdAt,
+};
+
+const patchSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80).optional(),
+    style: captionStyleDefSchema.optional(),
+  })
+  .refine((b) => b.name !== undefined || b.style !== undefined, "Nothing to update");
 
 export const PATCH = route(async (req: Request, { params }: IdParams) => {
   requireDb();
@@ -24,7 +34,7 @@ export const PATCH = route(async (req: Request, { params }: IdParams) => {
     .update(schema.fonts)
     .set(body)
     .where(and(eq(schema.fonts.id, id), eq(schema.fonts.userId, user.id)))
-    .returning();
+    .returning(columns);
   if (!font) throw notFound();
   return NextResponse.json({ font });
 });

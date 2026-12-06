@@ -1,24 +1,33 @@
+"use client";
+
 import Link from "next/link";
 import { Logo } from "@/components/logo";
-import { navLinks } from "@/lib/site";
+import { useMessages } from "@/lib/i18n/client";
+
+const links = [
+  { href: "/pricing", key: "pricing" },
+  { href: "/about", key: "about" },
+  { href: "/contact", key: "contact" },
+] as const;
 
 // Static stand-in shown while <SiteHeader/> reads the session cookie.
 export function HeaderFallback() {
+  const nav = useMessages("common").nav;
   return (
     <header className="sticky top-0 z-40 h-[var(--app-header-h)] bg-bg/80 backdrop-blur-md">
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link href="/" aria-label="0dB.studio home" className="text-[30px] leading-none">
+        <Link href="/" aria-label={nav.home} className="text-[30px] leading-none">
           <Logo />
         </Link>
         <div className="flex items-center gap-2 sm:gap-6">
           <nav className="hidden items-center gap-6 md:flex">
-            {navLinks.map((l) => (
+            {links.map((l) => (
               <Link
                 key={l.href}
                 href={l.href}
-                className="text-xs font-medium uppercase tracking-[0.12em] text-[#9a9aa2] transition-colors hover:text-ink"
+                className="text-xs font-medium uppercase tracking-[0.12em] text-[#9a9aa2] transition-colors hover:text-ink rtl:text-[13px] rtl:tracking-normal"
               >
-                {l.label}
+                {nav[l.key]}
               </Link>
             ))}
           </nav>

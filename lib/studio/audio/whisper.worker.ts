@@ -2,46 +2,72 @@
 import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from "@huggingface/transformers";
 
 // Free, open-source lyric transcription that runs entirely in the browser (Whisper via ONNX/WebGPU or WASM).
-const MODEL = "onnx-community/whisper-base_timestamped";
+// English uses the small/fast base model; other languages (Hebrew, …) get the stronger multilingual small model.
+const MODELS = {
+  base: "onnx-community/whisper-base_timestamped",
+  small: "onnx-community/whisper-small_timestamped",
+} as const;
+type ModelKey = keyof typeof MODELS;
 env.allowLocalModels = false;
 
-type Req = { id: number; audio: Float32Array };
+type Req = { id: number; audio: Float32Array; language: string | null; model: ModelKey };
 type Chunk = { text: string; timestamp: [number, number | null] };
+type Gpu = { requestAdapter(): Promise<{ features: Set<string> } | null> };
 
-let asr: Promise<AutomaticSpeechRecognitionPipeline> | null = null;
+const loaded = new Map<ModelKey, Promise<AutomaticSpeechRecognitionPipeline>>();
 
-async function load() {
-  const progress = (p: { status?: string; progress?: number; file?: string }) => {
-    if (p.status === "progress" && typeof p.progress === "number") {
-      self.postMessage({ type: "progress", progress: p.progress, file: p.file });
+async function load(model: ModelKey) {
+  const progress = (p: { status?: string; progress?: number }) => {
+    if (p.status === "progress_total" && typeof p.progress === "number") {
+      self.postMessage({ type: "progress", model, progress: p.progress });
     }
   };
-  const webgpu = "gpu" in navigator && !!(await (navigator as Navigator & { gpu: { requestAdapter(): Promise<unknown> } }).gpu.requestAdapter().catch(() => null));
-  return (await pipeline("automatic-speech-recognition", MODEL, {
-    device: webgpu ? "webgpu" : "wasm",
-    dtype: webgpu ? { encoder_model: "fp32", decoder_model_merged: "q4" } : "q8",
+  const adapter = "gpu" in navigator ? await (navigator as Navigator & { gpu: Gpu }).gpu.requestAdapter().catch(() => null) : null;
+  const encoder = adapter?.features.has("shader-f16") && model === "small" ? "fp16" : "fp32";
+  return (await pipeline("automatic-speech-recognition", MODELS[model], {
+    device: adapter ? "webgpu" : "wasm",
+    dtype: adapter ? { encoder_model: encoder, decoder_model_merged: "q4" } : "q8",
     progress_callback: progress,
   })) as AutomaticSpeechRecognitionPipeline;
 }
 
+function get(model: ModelKey) {
+  let p = loaded.get(model);
+  if (!p) {
+    p = load(model);
+    p.catch(() => loaded.delete(model));
+    loaded.set(model, p);
+  }
+  return p;
+}
+
 self.onmessage = async (e: MessageEvent<Req>) => {
-  const { id, audio } = e.data;
+  const { id, audio, language } = e.data;
+  let model = e.data.model;
   try {
-    asr ??= load();
-    const run = await asr;
-    self.postMessage({ type: "status", id, status: "transcribing" });
-    const out = (await run(audio, { return_timestamps: "word", chunk_length_s: 30, stride_length_s: 5 })) as {
-      text: string;
-      chunks?: Chunk[];
-    };
+    let run: AutomaticSpeechRecognitionPipeline;
+    try {
+      run = await get(model);
+    } catch (err) {
+      if (model === "base") throw err;
+      model = "base";
+      run = await get(model);
+    }
+    self.postMessage({ type: "status", id, status: "transcribing", model });
+    const out = (await run(audio, {
+      return_timestamps: "word",
+      chunk_length_s: 30,
+      stride_length_s: 5,
+      task: "transcribe",
+      ...(language ? { language } : {}),
+    })) as { text: string; chunks?: Chunk[] };
     const words = (out.chunks ?? []).map((c) => ({
       text: c.text,
       start: c.timestamp[0],
       end: c.timestamp[1] ?? c.timestamp[0] + 0.3,
     }));
-    self.postMessage({ type: "done", id, text: out.text, words });
+    self.postMessage({ type: "done", id, text: out.text, words, model });
   } catch (err) {
-    asr = null;
     self.postMessage({ type: "error", id, message: err instanceof Error ? err.message : String(err) });
   }
 };

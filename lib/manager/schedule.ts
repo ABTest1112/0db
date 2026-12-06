@@ -1,18 +1,19 @@
 import "server-only";
 import { and, asc, eq, gte, inArray, isNotNull, ne } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { videoRefColumns } from "./queries";
-import { addDays, dateKeyInTz, nextFreeSlots, slotLabel, zonedTimeToUtc } from "./time";
+import { toVideoRef, videoRefColumns } from "./queries";
+import type { ManagerErrorCode } from "./errors";
+import { addDays, dateKeyInTz, nextFreeSlots, slotRef, zonedTimeToUtc } from "./time";
 import type { SchedulePreview, VideoRef } from "./types";
 
 const { scheduledPosts: posts, videos, batches, songs } = schema;
 
 export class ScheduleError extends Error {
   constructor(
-    message: string,
+    public code: ManagerErrorCode,
     public status = 400,
   ) {
-    super(message);
+    super(code);
   }
 }
 
@@ -66,19 +67,19 @@ async function candidateVideos(opts: {
       and(eq(videos.userId, userId), inArray(videos.id, ids), isNotNull(videos.exportUrl)),
     );
     if (rows.length !== ids.length) {
-      throw new ScheduleError("Some videos don't exist or haven't been exported yet.");
+      throw new ScheduleError("videos_missing");
     }
-    const byId = new Map(rows.map((r) => [r.id, r]));
+    const byId = new Map(rows.map((r) => [r.id, toVideoRef(r)]));
     return ids.map((id) => byId.get(id)!);
   }
 
-  if (!opts.batchId) throw new ScheduleError("Pick a batch or videos to schedule.");
+  if (!opts.batchId) throw new ScheduleError("pick_videos");
   const [batch] = await getDb()
     .select({ id: batches.id })
     .from(batches)
     .where(and(eq(batches.id, opts.batchId), eq(batches.userId, userId)))
     .limit(1);
-  if (!batch) throw new ScheduleError("Batch not found.", 404);
+  if (!batch) throw new ScheduleError("batch_not_found", 404);
 
   const rows = await videoQuery()
     .where(and(eq(videos.userId, userId), eq(videos.batchId, batch.id), isNotNull(videos.exportUrl)))
@@ -90,7 +91,7 @@ async function candidateVideos(opts: {
     .from(posts)
     .where(and(eq(posts.userId, userId), eq(posts.accountId, opts.accountId), ne(posts.status, "failed")));
   const usedIds = new Set(used.map((u) => u.videoId));
-  const fresh = rows.filter((r) => !usedIds.has(r.id));
+  const fresh = rows.filter((r) => !usedIds.has(r.id)).map(toVideoRef);
   if (opts.shuffle) shuffleInPlace(fresh);
 
   // Prefer videos not already planned for another account in the same multi-account flow.
@@ -125,7 +126,7 @@ export async function planSchedule(opts: {
 
   const items = slots.map((s, i) => ({
     date: s.date,
-    label: slotLabel(s.at, account.timezone, now),
+    slot: slotRef(s.at, account.timezone, now),
     at: s.at.toISOString(),
     video: candidates[i],
   }));

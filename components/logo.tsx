@@ -2,6 +2,7 @@ export function Logo({ className = "" }: { className?: string }) {
   return (
     <span
       aria-hidden
+      dir="ltr"
       className={`inline-flex items-baseline font-extrabold tracking-[-0.06em] text-ink ${className}`}
     >
       <span className="relative">

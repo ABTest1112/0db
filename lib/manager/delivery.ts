@@ -5,20 +5,29 @@ import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
 import type { TikTokAccount, User } from "@/lib/db/schema";
 import { features } from "@/lib/env";
+import { dictionaryFor } from "@/lib/i18n/messages";
 import { getPlan } from "@/lib/plans";
 import { ReconnectRequiredError, TikTokApiError, needsReconnect, withAccessToken } from "@/lib/tiktok/client";
 import { TikTokOAuthError } from "@/lib/tiktok/oauth";
-import { fetchPublishStatus, friendlyTikTokError, sendVideoToInbox, VideoSourceError } from "@/lib/tiktok/posting";
+import { fetchPublishStatus, tiktokErrorToken, sendVideoToInbox, VideoSourceError } from "@/lib/tiktok/posting";
+import { errorToken, localizeError, parseErrorToken, type ManagerErrorCode } from "./errors";
 import type { PostStatus } from "./types";
 
 const t = schema.scheduledPosts;
+const EN_ERRORS = dictionaryFor("en").manager.errors;
+
+/** JSON error with an English message plus a token the UI translates. Accepts a code or an "@code:arg" token. */
+export function managerError(codeOrToken: ManagerErrorCode | string, status = 400, extra?: Record<string, unknown>) {
+  const token = codeOrToken.startsWith("@") ? codeOrToken : errorToken(codeOrToken as ManagerErrorCode);
+  return jsonError(localizeError(token, EN_ERRORS), status, { token, code: parseErrorToken(token)?.code, ...extra });
+}
 
 /** Auth + plan gate for Manager APIs. Returns a Response to send back on failure. */
 export async function managerUser(): Promise<User | Response> {
-  if (!features.db) return jsonError("Database is not configured. Set DATABASE_URL.", 503, { notConfigured: true });
+  if (!features.db) return managerError("db_not_configured", 503, { notConfigured: true });
   const user = await requireUser();
   if (!getPlan(user.plan).manager) {
-    return jsonError("Manager is included in the Artist and Pro plans.", 403, { upgrade: true });
+    return managerError("upgrade_required", 403, { upgrade: true });
   }
   return user;
 }
@@ -41,12 +50,14 @@ export function publicError(status: string, error: string | null) {
   return error;
 }
 
+/** Stored as the post's error: a translatable "@code[:arg]" token. */
 export function errorMessage(err: unknown): string {
-  if (err instanceof ReconnectRequiredError || err instanceof VideoSourceError) return err.message;
-  if (err instanceof TikTokApiError) return friendlyTikTokError(err.code, err.message);
-  if (err instanceof TikTokOAuthError) return friendlyTikTokError(err.code, err.message);
+  if (err instanceof ReconnectRequiredError) return errorToken("reconnect_required");
+  if (err instanceof VideoSourceError) return err.token;
+  if (err instanceof TikTokApiError) return tiktokErrorToken(err.code);
+  if (err instanceof TikTokOAuthError) return tiktokErrorToken(err.code);
   console.error("[manager] delivery error", err);
-  return "Something went wrong sending to TikTok. Try again.";
+  return errorToken("send_failed");
 }
 
 /** Atomically moves a post into `sending` (single UPDATE … WHERE status IN …; no transactions needed). */
@@ -89,7 +100,7 @@ export async function deliverPost(
       .from(schema.videos)
       .where(and(eq(schema.videos.id, post.videoId), eq(schema.videos.userId, post.userId)))
       .limit(1);
-    if (!video?.exportUrl) throw new VideoSourceError("Export this video in the studio first.");
+    if (!video?.exportUrl) throw new VideoSourceError("export_first");
     const exportUrl = video.exportUrl;
     const publishId = await withAccessToken(account, (token) => sendVideoToInbox(token, exportUrl));
     await db.update(t).set({ status: "in_inbox", publishId, error: null }).where(eq(t.id, post.id));
@@ -123,7 +134,7 @@ export async function failStaleSending(userId?: string) {
     if (Number.isFinite(since) && since > cutoff) continue;
     await db
       .update(t)
-      .set({ status: "failed", error: "The upload was interrupted. Send it again." })
+      .set({ status: "failed", error: errorToken("interrupted") })
       .where(and(eq(t.id, row.id), eq(t.status, "sending"), isNull(t.publishId)));
     failed++;
   }
@@ -170,7 +181,7 @@ export async function pollInFlight(opts: { userId?: string; limit?: number; dead
       if (res.status === "PUBLISH_COMPLETE") next = { status: "posted", error: null };
       else if (res.status === "SEND_TO_USER_INBOX") next = { status: "in_inbox", error: null };
       else if (res.status === "FAILED") {
-        next = { status: "failed", error: friendlyTikTokError(res.failReason ?? "internal") };
+        next = { status: "failed", error: tiktokErrorToken(res.failReason ?? "internal") };
       }
       if (next && (next.status !== post.status || next.error !== post.error)) {
         await db.update(t).set(next).where(eq(t.id, post.id));
@@ -179,7 +190,7 @@ export async function pollInFlight(opts: { userId?: string; limit?: number; dead
     } catch (err) {
       errors++;
       if (err instanceof TikTokApiError && err.code === "invalid_publish_id") {
-        await db.update(t).set({ status: "failed", error: "TikTok lost track of this upload. Send it again." }).where(eq(t.id, post.id));
+        await db.update(t).set({ status: "failed", error: errorToken("lost_upload") }).where(eq(t.id, post.id));
         updated++;
       } else if (err instanceof ReconnectRequiredError) {
         accounts.set(post.accountId, null);

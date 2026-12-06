@@ -1,8 +1,13 @@
 // Client-safe shapes for the Manager UI. Never include TikTok tokens here.
+// Labels are not baked in: the client formats dates/statuses for the viewer's locale.
+import type { FrameFormat } from "@/lib/studio/types";
 
 export type PostStatus = "scheduled" | "sending" | "in_inbox" | "posted" | "failed";
 
 export type AccountPillKind = "live" | "drafts" | "paused" | "reconnect" | "failed" | "idle";
+
+/** A daily slot in the account's timezone; `inDays` is relative to "today" there (0 = today). */
+export type SlotRef = { date: string; time: string; inDays: number };
 
 export type AccountSummary = {
   id: string;
@@ -13,8 +18,8 @@ export type AccountSummary = {
   timezone: string;
   active: boolean;
   needsReconnect: boolean;
-  pill: { kind: AccountPillKind; label: string };
-  nextPostLabel: string | null;
+  pill: { kind: AccountPillKind; count: number };
+  nextPost: SlotRef | null;
   counts: { scheduled: number; inbox: number; failed: number };
 };
 
@@ -24,6 +29,9 @@ export type VideoRef = {
   batchName: string;
   songTitle: string;
   exportUrl: string | null;
+  title: string | null; // VideoSpec.title
+  styleLabel: string | null; // caption preset label
+  format: FrameFormat | null;
 };
 
 export type PostView = {
@@ -37,7 +45,6 @@ export type PostView = {
 
 export type DayView = {
   date: string;
-  weekday: string;
   dayOfMonth: number;
   isToday: boolean;
   isPast: boolean;
@@ -50,7 +57,6 @@ export type WeekView = {
   timezone: string;
   today: string;
   weekStart: string;
-  label: string;
   isCurrentWeek: boolean;
   prevWeek: string;
   nextWeek: string;
@@ -69,7 +75,7 @@ export type LibraryVideo = VideoRef & { exportUrl: string };
 
 export type SchedulePreviewItem = {
   date: string;
-  label: string; // "Tue 18:00"
+  slot: SlotRef;
   at: string; // ISO
   video: VideoRef;
 };

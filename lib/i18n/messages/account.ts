@@ -1,8 +1,121 @@
-// Namespace "account". Fill `en` and mirror every key in `he`.
+// Namespace "account": account page, plan card, usage meters, checkout banner, quick links.
 import type { Messages } from "../config";
 
-const en = {};
+const en = {
+  meta: { title: "Account — 0dB.studio" },
+  hi: "Hi, {name}.",
+  logout: "Log out",
+  sections: { usage: "Usage", jumpBack: "Jump back in" },
+  meters: {
+    exports: "Exports this month",
+    exportsHint: "{n} left · resets on the 1st",
+    exportsFree: "Exports are not included on the free plan.",
+    songs: "Songs stored",
+    tiktok: "TikTok accounts",
+    tiktokHint: "Available on Artist and Pro.",
+  },
+  usageUnavailable: "Usage is unavailable right now. Please refresh in a moment.",
+  notConfigured: {
+    title: "Accounts aren't set up yet",
+    body: "Add {code} to your environment to enable sign-in, plans and usage tracking.",
+  },
+  loadError: { title: "We couldn't load your account", body: "Please refresh the page in a moment." },
+  backHome: "Back home",
+  plan: {
+    current: "Current plan",
+    badges: { trialing: "Trialing", active: "Active", canceled: "Canceled", past_due: "Past due", incomplete: "Pending payment" },
+    trialEnds: "Trial ends {date}",
+    freeTrial: "Free trial",
+    renews: "Renews {date}",
+    pastDue: "Your last payment failed — update your card to keep access.",
+    wontRenew: "Won't renew",
+    accessUntil: "Access until {date}",
+    ended: "Ended {date}",
+    incomplete: "Waiting for payment confirmation.",
+    price: { monthly: "{price}/month · billed monthly", annual: "{price}/year · billed annually" },
+    freeLine: "Exports are not included on the free plan. Pick a plan to export your videos and post with Manager.",
+    demo: "Demo billing — no payment provider connected, plan changes are free.",
+    switchFree: "Switch to Free",
+    manage: "Manage billing",
+    opening: "Opening…",
+    upgrade: "Upgrade",
+    seePlans: "See plans",
+    errors: {
+      notConfigured: "Billing isn't configured yet — add your Polar keys.",
+      noAccount: "No billing account yet. Pick a plan to get started.",
+      generic: "Couldn't open billing. Please try again.",
+      network: "Network error. Check your connection and try again.",
+    },
+  },
+  checkout: {
+    thanks: "Thanks — you're all set.",
+    confirmed: "You're now on {plan}. Enjoy!",
+    pending: "Your plan will update here within a few seconds, once Polar confirms the payment. Refresh if it doesn't.",
+  },
+  links: {
+    studio: { title: "Studio", body: "Drop a track and build a batch of videos." },
+    manager: { title: "Manager", body: "Schedule posts to your TikTok accounts." },
+    fonts: { title: "Fonts", body: "Upload or draw fonts for your captions." },
+  },
+};
 
-const he: Messages<typeof en> = {};
+const he: Messages<typeof en> = {
+  meta: { title: "חשבון — 0dB.studio" },
+  hi: "היי, {name}.",
+  logout: "התנתקות",
+  sections: { usage: "שימוש", jumpBack: "חזרה לעבודה" },
+  meters: {
+    exports: "ייצואים החודש",
+    exportsHint: "נותרו {n} · מתאפס ב-1 לחודש",
+    exportsFree: "ייצוא לא כלול בתוכנית החינמית.",
+    songs: "שירים שמורים",
+    tiktok: "חשבונות TikTok",
+    tiktokHint: "זמין בתוכניות Artist ו-Pro.",
+  },
+  usageUnavailable: "נתוני השימוש לא זמינים כרגע. רעננו את העמוד בעוד רגע.",
+  notConfigured: {
+    title: "החשבונות עוד לא הוגדרו",
+    body: "הוסיפו את {code} לסביבה כדי להפעיל התחברות, תוכניות ומעקב שימוש.",
+  },
+  loadError: { title: "לא הצלחנו לטעון את החשבון שלך", body: "רעננו את העמוד בעוד רגע." },
+  backHome: "חזרה לדף הבית",
+  plan: {
+    current: "התוכנית הנוכחית",
+    badges: { trialing: "בתקופת ניסיון", active: "פעילה", canceled: "בוטלה", past_due: "תשלום באיחור", incomplete: "ממתין לתשלום" },
+    trialEnds: "תקופת הניסיון מסתיימת ב-{date}",
+    freeTrial: "תקופת ניסיון",
+    renews: "מתחדשת ב-{date}",
+    pastDue: "התשלום האחרון נכשל. עדכנו את פרטי הכרטיס כדי לשמור על הגישה.",
+    wontRenew: "לא תתחדש",
+    accessUntil: "גישה עד {date}",
+    ended: "הסתיימה ב-{date}",
+    incomplete: "ממתינים לאישור התשלום.",
+    price: { monthly: "{price}/חודש · חיוב חודשי", annual: "{price}/שנה · חיוב שנתי" },
+    freeLine: "ייצוא לא כלול בתוכנית החינמית. בחרו תוכנית כדי לייצא את הסרטונים ולפרסם עם מנהל הפרסומים.",
+    demo: "חיוב לדוגמה: לא מחובר ספק תשלומים, ושינויי תוכנית הם בחינם.",
+    switchFree: "מעבר לתוכנית החינמית",
+    manage: "ניהול חיוב",
+    opening: "פותחים…",
+    upgrade: "שדרוג",
+    seePlans: "לתוכניות",
+    errors: {
+      notConfigured: "החיוב עוד לא הוגדר. הוסיפו את מפתחות Polar.",
+      noAccount: "עדיין אין חשבון חיוב. בחרו תוכנית כדי להתחיל.",
+      generic: "לא הצלחנו לפתוח את החיוב. נסו שוב.",
+      network: "שגיאת רשת. בדקו את החיבור ונסו שוב.",
+    },
+  },
+  checkout: {
+    thanks: "תודה, הכול מוכן.",
+    confirmed: "עברת לתוכנית {plan}. תיהנו!",
+    pending: "התוכנית תתעדכן כאן תוך כמה שניות, ברגע ש-Polar יאשר את התשלום. אם זה לא קורה, רעננו את העמוד.",
+  },
+  links: {
+    studio: { title: "סטודיו", body: "מעלים שיר ובונים ממנו באץ' של סרטונים." },
+    manager: { title: "מנהל פרסומים", body: "תזמון פוסטים לחשבונות ה-TikTok שלך." },
+    fonts: { title: "גופנים", body: "העלו או ציירו גופנים לכתוביות." },
+  },
+};
 
-export default { en, he };
+const messages = { en, he };
+export default messages;

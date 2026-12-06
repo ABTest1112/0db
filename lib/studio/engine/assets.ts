@@ -1,10 +1,16 @@
 "use client";
 
 import type { ClipSource, Cut, VideoSpec } from "@/lib/studio/types";
-import { drawProcedural, PROCEDURAL_COLLECTIONS, type Ctx } from "@/lib/studio/clips/procedural";
-import { isProcedural } from "@/lib/studio/clips/collections";
+import {
+  ctx2d,
+  drawProcedural,
+  makeCanvas,
+  PROCEDURAL_COLLECTIONS,
+  VARIANTS_PER_COLLECTION,
+  type AnyCanvas,
+  type Ctx,
+} from "@/lib/studio/clips/procedural";
 import { resolveClipUrl } from "@/lib/studio/clip-urls";
-import { fontRegistry, type CaptionFont } from "@/lib/studio/fonts/registry";
 import { hashString } from "@/lib/studio/prng";
 
 export type Drawable = {
@@ -19,6 +25,7 @@ type Entry = {
   ready: boolean;
   failed: boolean;
   lastUsed: number;
+  notify: () => void;
 };
 
 export type AssetMode = "preview" | "export";
@@ -36,23 +43,77 @@ export function activeCutIndex(spec: VideoSpec, t: number): number {
   return lo;
 }
 
-export function partnerClipId(spec: VideoSpec, clipId: string): string {
-  const clips = spec.clips ?? [];
-  if (clips.length < 2) return clipId;
-  const i = clips.findIndex((c) => c.id === clipId);
-  return clips[(i + 1) % clips.length].id;
+// "proc:<collection>:<n>" ids, or pack clips whose url points at a procedural clip (zero-key fallback).
+export function proceduralIdOf(clipId: string, clip?: ClipSource): string | null {
+  if (clipId.startsWith("proc:")) return clipId;
+  if (clip?.url.startsWith("proc:")) return clip.url;
+  return null;
 }
 
 function fallbackProcId(clipId: string) {
-  const c = PROCEDURAL_COLLECTIONS[hashString(clipId) % PROCEDURAL_COLLECTIONS.length];
-  return `proc:${c.id}:${hashString(clipId) % 8}`;
+  const h = hashString(clipId);
+  const c = PROCEDURAL_COLLECTIONS[h % PROCEDURAL_COLLECTIONS.length];
+  return `proc:${c.id}:${h % VARIANTS_PER_COLLECTION}`;
 }
 
-// Loads clip media and fonts for the renderer. Preview mode keeps <video>s playing with drift
-// correction; export mode seeks frame-accurately before every frame.
+// Preview <video> elements outlive the manager that created them, so a tile scrolling back into view
+// (or another tile using the same clip) gets an already-decoded element instead of a fresh download.
+const idle = new Map<string, Entry[]>();
+let idleCount = 0;
+const MAX_IDLE = 12;
+
+function takeIdle(clipId: string): Entry | undefined {
+  const list = idle.get(clipId);
+  const e = list?.pop();
+  if (!e) return undefined;
+  idleCount--;
+  if (!list!.length) idle.delete(clipId);
+  return e;
+}
+
+function destroy(e: Entry) {
+  e.notify = () => {};
+  e.el.pause();
+  e.el.removeAttribute("src");
+  e.el.load();
+}
+
+function giveIdle(e: Entry) {
+  if (e.failed || !e.ready) return destroy(e);
+  e.notify = () => {};
+  if (!e.el.paused) e.el.pause();
+  e.lastUsed = performance.now();
+  const list = idle.get(e.clipId) ?? [];
+  list.push(e);
+  idle.set(e.clipId, list);
+  idleCount++;
+  while (idleCount > MAX_IDLE) {
+    let oldestId = "";
+    let oldestIndex = -1;
+    let at = Infinity;
+    for (const [id, l] of idle) {
+      l.forEach((x, i) => {
+        if (x.lastUsed < at) {
+          at = x.lastUsed;
+          oldestId = id;
+          oldestIndex = i;
+        }
+      });
+    }
+    if (oldestIndex < 0) break;
+    const l = idle.get(oldestId)!;
+    destroy(l.splice(oldestIndex, 1)[0]);
+    if (!l.length) idle.delete(oldestId);
+    idleCount--;
+  }
+}
+
+// Loads clip media for the renderer. Preview mode keeps <video>s playing with drift correction;
+// export mode seeks frame-accurately before every frame.
 export class AssetManager {
   private clips = new Map<string, ClipSource>();
   private entries = new Map<string, Entry>();
+  private procCanvas: AnyCanvas | null = null;
   onChange?: () => void;
 
   constructor(public mode: AssetMode = "preview") {}
@@ -61,16 +122,16 @@ export class AssetManager {
     for (const c of clips ?? []) this.clips.set(c.id, c);
   }
 
-  font(id: string): CaptionFont {
-    return fontRegistry.get(id);
+  clip(id: string): ClipSource | undefined {
+    return this.clips.get(id);
   }
 
-  ensureFonts(ids: string[]) {
-    return fontRegistry.ensure(ids);
+  private procId(clipId: string) {
+    return proceduralIdOf(clipId, this.clips.get(clipId));
   }
 
   private entry(clipId: string): Entry | null {
-    if (isProcedural(clipId)) return null;
+    if (this.procId(clipId)) return null;
     const e = this.entries.get(clipId);
     if (e) {
       e.lastUsed = performance.now();
@@ -78,27 +139,38 @@ export class AssetManager {
     }
     const clip = this.clips.get(clipId);
     if (!clip) return null;
+    const notify = () => this.onChange?.();
+    if (this.mode === "preview") {
+      const reused = takeIdle(clipId);
+      if (reused) {
+        reused.notify = notify;
+        reused.lastUsed = performance.now();
+        this.entries.set(clipId, reused);
+        return reused;
+      }
+    }
     const el = document.createElement("video");
     el.muted = true;
     el.playsInline = true;
     el.preload = "auto";
     el.loop = this.mode === "preview";
-    const entry: Entry = { clipId, el, ready: false, failed: false, lastUsed: performance.now() };
+    const entry: Entry = { clipId, el, ready: false, failed: false, lastUsed: performance.now(), notify };
     el.addEventListener("loadeddata", () => {
       entry.ready = true;
-      this.onChange?.();
+      entry.notify();
     });
+    el.addEventListener("seeked", () => entry.notify());
     el.addEventListener("error", () => {
       entry.failed = true;
-      this.onChange?.();
+      entry.notify();
     });
     this.entries.set(clipId, entry);
     resolveClipUrl(clip)
       .then((url) => {
-        // Released while resolving: don't start a decoder nobody will use.
         if (this.entries.get(clipId) !== entry) return;
         if (!url) {
           entry.failed = true;
+          entry.notify();
           return;
         }
         // Remote media must be CORS-enabled or the canvas would be tainted.
@@ -108,62 +180,48 @@ export class AssetManager {
       })
       .catch(() => {
         entry.failed = true;
+        entry.notify();
       });
     return entry;
   }
 
-  clipTime(cut: Cut, t: number, durationHint?: number): number {
+  private timeFor(clipId: string, cut: Cut, t: number) {
     const raw = cut.clipOffset + Math.max(0, t - cut.start);
-    const d = durationHint && Number.isFinite(durationHint) && durationHint > 0.2 ? durationHint : 0;
-    return d ? raw % d : raw;
+    const e = this.entries.get(clipId);
+    const d = e?.el.duration || this.clips.get(clipId)?.durationSec || 0;
+    return Number.isFinite(d) && d > 0.2 ? raw % d : raw;
   }
 
   private neededAt(spec: VideoSpec, t: number): { clipId: string; time: number }[] {
     const i = activeCutIndex(spec, t);
     if (i < 0) return [];
     const cut = spec.cuts[i];
-    const out = [{ clipId: cut.clipId, time: this.timeFor(cut.clipId, cut, t) }];
-    if (spec.framing === "split") {
-      const pid = partnerClipId(spec, cut.clipId);
-      // With a single clip both halves share one element (and one time).
-      if (pid !== cut.clipId) {
-        const pcut: Cut = { ...cut, clipId: pid, clipOffset: cut.clipOffset + 1.1 };
-        out.push({ clipId: pid, time: this.timeFor(pid, pcut, t) });
-      }
-    }
-    return out;
+    return [{ clipId: cut.clipId, time: this.timeFor(cut.clipId, cut, t) }];
   }
 
-  private timeFor(clipId: string, cut: Cut, t: number) {
-    const e = this.entries.get(clipId);
-    const dur = e?.el.duration || this.clips.get(clipId)?.durationSec;
-    return this.clipTime(cut, t, dur);
-  }
-
-  // Preview: keep the right videos playing near the right time.
+  // Preview: keep the right video playing near the right time and preload the next cut.
   sync(spec: VideoSpec, t: number, playing: boolean) {
     this.register(spec.clips);
     const needed = this.neededAt(spec, t);
-    const ids = new Set(needed.map((n) => n.clipId));
+    const keep = new Set(needed.map((n) => n.clipId));
     for (const n of needed) {
       const e = this.entry(n.clipId);
       if (!e || !e.ready) continue;
       const drift = Math.abs(e.el.currentTime - n.time);
       if (playing) {
         if (e.el.paused) e.el.play().catch(() => {});
-        if (drift > 0.3) e.el.currentTime = n.time;
+        if (drift > 0.3 && !e.el.seeking) e.el.currentTime = n.time;
       } else {
         if (!e.el.paused) e.el.pause();
-        if (drift > 0.04) e.el.currentTime = n.time;
+        if (drift > 0.04 && !e.el.seeking) e.el.currentTime = n.time;
       }
     }
-    // Preload the next cut so the switch is instant.
     const i = activeCutIndex(spec, t);
     const next = spec.cuts[i + 1];
-    if (next && !ids.has(next.clipId)) {
+    if (next && !keep.has(next.clipId)) {
       const e = this.entry(next.clipId);
+      if (e) keep.add(next.clipId);
       if (e?.ready) {
-        ids.add(next.clipId);
         if (!e.el.paused) e.el.pause();
         const target = this.timeFor(next.clipId, next, next.start);
         if (Math.abs(e.el.currentTime - target) > 0.1 && !e.el.seeking) e.el.currentTime = target;
@@ -171,52 +229,59 @@ export class AssetManager {
     }
     const now = performance.now();
     for (const [id, e] of this.entries) {
-      if (ids.has(id)) continue;
+      if (keep.has(id)) continue;
       if (!e.el.paused) e.el.pause();
-      if (now - e.lastUsed > 15000) this.drop(id);
+      if (now - e.lastUsed > 8000) this.drop(id);
     }
   }
 
-  // Export: seek every needed video to the exact frame time and wait for the decoded frame.
+  // Export: seek the needed video to the exact frame time and wait for the decoded frame.
   async prepare(spec: VideoSpec, t: number): Promise<void> {
     this.register(spec.clips);
-    await Promise.all(
-      this.neededAt(spec, t).map(async (n) => {
-        const e = this.entry(n.clipId);
-        if (e && !e.ready && !e.failed) await waitFor(e.el, "loadeddata", 15000).catch(() => (e.failed = true));
-      }),
-    );
-    // Recompute now that durations are known (for looping clips).
-    await Promise.all(
-      this.neededAt(spec, t).map(async (n) => {
-        const e = this.entry(n.clipId);
-        if (!e || e.failed) return;
-        const target = Math.min(n.time, Math.max(0, (e.el.duration || n.time) - 0.04));
-        if (Math.abs(e.el.currentTime - target) < 0.001 && e.el.readyState >= 2) return;
-        const seeked = waitFor(e.el, "seeked", 8000);
-        e.el.currentTime = target;
-        await seeked.catch(() => {});
-        await waitForFrame(e.el);
-      }),
-    );
+    const i = activeCutIndex(spec, t);
+    if (i < 0) return;
+    const cut = spec.cuts[i];
+    const next = spec.cuts[i + 1];
+    if (next) this.entry(next.clipId);
+    const e = this.entry(cut.clipId);
+    if (e && !e.failed) {
+      if (!e.ready) await waitFor(e.el, "loadeddata", 20000).catch(() => (e.failed = true));
+      if (!e.failed) {
+        const time = this.timeFor(cut.clipId, cut, t);
+        const target = Math.min(time, Math.max(0, (e.el.duration || time) - 0.04));
+        if (Math.abs(e.el.currentTime - target) > 0.5 / 30 || e.el.readyState < 2 || e.el.seeking) {
+          const seeked = waitFor(e.el, "seeked", 8000);
+          e.el.currentTime = target;
+          await seeked.catch(() => {});
+          await waitForFrame(e.el);
+        }
+      }
+    }
+    // Export walks forward: anything not needed now or by the next cut can go.
+    for (const id of [...this.entries.keys()]) if (id !== cut.clipId && id !== next?.clipId) this.drop(id);
   }
 
-  // Returns something to draw for a clip at the current time. Procedural clips adapt to the box.
+  // Something to draw for a clip at the current time. Procedural clips adapt to the box size.
   drawable(clipId: string, procTime: number, boxW: number, boxH: number): Drawable | null {
-    const procId = isProcedural(clipId) ? clipId : null;
+    const procId = this.procId(clipId);
     const e = procId ? null : this.entry(clipId);
-    const pid = procId ?? (e?.failed ? fallbackProcId(clipId) : null);
+    const pid = procId ?? (e?.failed || (!e && !this.clips.has(clipId)) ? fallbackProcId(clipId) : null);
     if (pid) {
+      // Rendered off-screen first so the grade filter is applied to one blit, not every shape.
+      const k = Math.min(1, 1080 / Math.max(1, boxW));
+      const w = Math.max(1, Math.round(boxW * k));
+      const h = Math.max(1, Math.round(boxH * k));
+      if (!this.procCanvas) this.procCanvas = makeCanvas(w, h);
+      const c = this.procCanvas;
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
+      drawProcedural(ctx2d(c), pid, procTime, w, h);
       return {
-        width: boxW,
-        height: boxH,
-        draw: (ctx, dx, dy, dw, dh) => {
-          ctx.save();
-          ctx.translate(dx, dy);
-          ctx.scale(dw / boxW, dh / boxH);
-          drawProcedural(ctx, pid, procTime, boxW, boxH);
-          ctx.restore();
-        },
+        width: w,
+        height: h,
+        draw: (ctx, dx, dy, dw, dh) => ctx.drawImage(c as CanvasImageSource, dx, dy, dw, dh),
       };
     }
     if (!e || !e.ready || e.el.readyState < 2 || !e.el.videoWidth) return null;
@@ -230,47 +295,49 @@ export class AssetManager {
 
   isLoading(spec: VideoSpec, t: number): boolean {
     return this.neededAt(spec, t).some((n) => {
-      if (isProcedural(n.clipId)) return false;
+      if (this.procId(n.clipId) || !this.clips.has(n.clipId)) return false;
       const e = this.entries.get(n.clipId);
-      return !e || (!e.ready && !e.failed);
+      return !e || (!e.ready && !e.failed) || e.el.seeking;
     });
   }
 
   private drop(id: string) {
     const e = this.entries.get(id);
     if (!e) return;
-    e.el.pause();
-    e.el.removeAttribute("src");
-    e.el.load();
     this.entries.delete(id);
+    if (this.mode === "preview") giveIdle(e);
+    else destroy(e);
   }
 
   pauseAll() {
     for (const e of this.entries.values()) if (!e.el.paused) e.el.pause();
   }
 
-  // Free decoders (browsers cap concurrent media players).
+  // Hand decoders back (browsers cap concurrent media players).
   release() {
     for (const id of [...this.entries.keys()]) this.drop(id);
   }
 
   dispose() {
     this.release();
+    this.onChange = undefined;
   }
 }
 
 function waitFor(el: HTMLVideoElement, event: string, timeout: number): Promise<void> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      el.removeEventListener(event, on);
-      reject(new Error(`Timed out waiting for ${event}`));
-    }, timeout);
-    const on = () => {
+    const done = (err?: Error) => {
       clearTimeout(timer);
-      el.removeEventListener(event, on);
-      resolve();
+      el.removeEventListener(event, ok);
+      el.removeEventListener("error", fail);
+      if (err) reject(err);
+      else resolve();
     };
-    el.addEventListener(event, on);
+    const ok = () => done();
+    const fail = () => done(new Error("Media error"));
+    const timer = setTimeout(() => done(new Error(`Timed out waiting for ${event}`)), timeout);
+    el.addEventListener(event, ok);
+    el.addEventListener("error", fail);
   });
 }
 

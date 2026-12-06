@@ -6,7 +6,9 @@ export function Container({ children, className = "" }: { children: ReactNode; c
 
 export function Eyebrow({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <p className={`text-xs font-medium uppercase tracking-[0.16em] text-muted ${className}`}>{children}</p>
+    <p className={`text-xs font-medium uppercase tracking-[0.16em] text-muted rtl:text-[13px] rtl:tracking-normal ${className}`}>
+      {children}
+    </p>
   );
 }
 
@@ -22,7 +24,7 @@ export function SectionTitle({
   return (
     <h2
       id={id}
-      className={`mt-4 text-[44px] font-semibold leading-[0.95] tracking-[-0.04em] text-ink text-balance sm:text-6xl ${className}`}
+      className={`mt-4 text-[44px] font-semibold leading-[0.95] tracking-[-0.04em] text-ink text-balance sm:text-6xl rtl:leading-[1.05] rtl:tracking-[-0.01em] ${className}`}
     >
       {children}
     </h2>

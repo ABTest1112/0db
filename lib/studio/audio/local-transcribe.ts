@@ -4,22 +4,31 @@ import type { LyricLine } from "@/lib/db/schema";
 import { groupWords, type TimedWord } from "@/lib/studio/lyrics";
 
 type Msg =
-  | { type: "progress"; progress: number; file?: string }
-  | { type: "status"; id: number; status: string }
-  | { type: "done"; id: number; text: string; words: TimedWord[] }
+  | { type: "progress"; progress: number; model: string }
+  | { type: "status"; id: number; status: string; model: string }
+  | { type: "done"; id: number; text: string; words: TimedWord[]; model: string }
   | { type: "error"; id: number; message: string };
 
 let worker: Worker | null = null;
 let seq = 0;
 
-// Transcribes 16 kHz mono PCM in a worker. Model (~80 MB) downloads once, then is cached by the browser.
+export type BrowserAsrProgress = { phase: "downloading" | "transcribing"; pct?: number };
+
+// Model downloads once (base ≈80 MB for English, small ≈250 MB for other languages), then the browser caches it.
+export function browserModelFor(language: string | null | undefined): "base" | "small" {
+  return !language || language === "en" ? "base" : "small";
+}
+
+// Transcribes 16 kHz mono PCM in a worker. `language` is an ISO 639-1 code; null = English default.
 export function transcribeInBrowser(
   pcm16k: Float32Array,
-  onProgress?: (info: { phase: "downloading" | "transcribing"; pct?: number }) => void,
-): Promise<{ lines: LyricLine[]; text: string }> {
+  onProgress?: (info: BrowserAsrProgress) => void,
+  options: { language?: string | null } = {},
+): Promise<{ lines: LyricLine[]; text: string; words: TimedWord[] }> {
   worker ??= new Worker(new URL("./whisper.worker.ts", import.meta.url), { type: "module" });
   const w = worker;
   const id = ++seq;
+  const language = options.language ?? null;
   return new Promise((resolve, reject) => {
     const onMessage = (e: MessageEvent<Msg>) => {
       const m = e.data;
@@ -27,10 +36,19 @@ export function transcribeInBrowser(
       if (m.id !== id) return;
       if (m.type === "status") return onProgress?.({ phase: "transcribing" });
       w.removeEventListener("message", onMessage);
-      if (m.type === "done") resolve({ text: m.text, lines: groupWords(m.words) });
+      w.removeEventListener("error", onError);
+      if (m.type === "done") resolve({ text: m.text, words: m.words, lines: groupWords(m.words) });
       else reject(new Error(m.message));
     };
+    const onError = (e: ErrorEvent) => {
+      w.removeEventListener("message", onMessage);
+      w.removeEventListener("error", onError);
+      worker?.terminate();
+      worker = null;
+      reject(e.error ?? new Error(e.message || "The lyrics model crashed."));
+    };
     w.addEventListener("message", onMessage);
-    w.postMessage({ id, audio: pcm16k });
+    w.addEventListener("error", onError);
+    w.postMessage({ id, audio: pcm16k, language, model: browserModelFor(language) });
   });
 }

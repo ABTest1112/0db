@@ -10,17 +10,31 @@ export const site = {
   rating: { value: 4.8, count: 75 },
 };
 
+// `key` indexes the "common" namespace (nav.* / footer.*); `label` is the English fallback.
 export const navLinks = [
-  { href: "/pricing", label: "Pricing" },
-  { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
-];
+  { href: "/pricing", label: "Pricing", key: "pricing" },
+  { href: "/about", label: "About", key: "about" },
+  { href: "/contact", label: "Contact", key: "contact" },
+] as const;
 
-export const footerLinks = [
-  { href: "/", label: "Studio" },
-  { href: "/pricing", label: "Pricing" },
-  { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
-  { href: "/privacy-policy", label: "Privacy Policy" },
-  { href: "/terms", label: "Terms" },
-];
+export const footerColumns = [
+  { key: "create", links: [{ href: "/", label: "Studio", key: "studio", group: "nav" }] },
+  {
+    key: "company",
+    links: [
+      { href: "/pricing", label: "Pricing", key: "pricing", group: "nav" },
+      { href: "/about", label: "About", key: "about", group: "nav" },
+      { href: "/contact", label: "Contact", key: "contact", group: "nav" },
+    ],
+  },
+  {
+    key: "legal",
+    links: [
+      { href: "/privacy-policy", label: "Privacy Policy", key: "privacy", group: "footer" },
+      { href: "/terms", label: "Terms", key: "terms", group: "footer" },
+    ],
+  },
+] as const;
+
+type FooterLink = (typeof footerColumns)[number]["links"][number];
+export const footerLinks: FooterLink[] = footerColumns.flatMap((c): readonly FooterLink[] => c.links);

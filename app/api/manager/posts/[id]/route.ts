@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
-import { handle, jsonError } from "@/lib/api";
+import { handle } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
-import { managerUser } from "@/lib/manager/delivery";
+import { managerError, managerUser } from "@/lib/manager/delivery";
 import { DATE_KEY_RE, zonedTimeToUtc } from "@/lib/manager/time";
 import type { PostStatus } from "@/lib/manager/types";
 
@@ -42,12 +42,12 @@ export const PATCH = handle(async (request: Request, { params }: Ctx) => {
   const user = await managerUser();
   if (user instanceof Response) return user;
   const post = await ownedPost(user.id, (await params).id);
-  if (!post) return jsonError("Post not found", 404);
+  if (!post) return managerError("post_not_found", 404);
   const body = patchSchema.parse(await request.json());
   const db = getDb();
 
   if (body.status === "posted") {
-    if (post.status === "sending") return jsonError("This video is still being sent.", 409);
+    if (post.status === "sending") return managerError("still_sending", 409);
     await db
       .update(posts)
       .set({ status: "posted", error: null })
@@ -56,13 +56,13 @@ export const PATCH = handle(async (request: Request, { params }: Ctx) => {
   }
 
   if (!EDITABLE.includes(post.status as PostStatus)) {
-    return jsonError("Already sent to TikTok. It can only be marked as posted.", 409);
+    return managerError("already_sent", 409);
   }
 
   const update: Partial<typeof posts.$inferInsert> = { status: "scheduled", error: null, publishId: null };
   if (body.date) {
     const at = zonedTimeToUtc(body.date, post.postTime, post.timezone);
-    if (at.getTime() <= Date.now()) return jsonError("Pick a day whose post time hasn't passed.", 400);
+    if (at.getTime() <= Date.now()) return managerError("day_passed", 400);
     update.scheduledFor = at;
   }
   if (body.videoId) {
@@ -77,7 +77,7 @@ export const PATCH = handle(async (request: Request, { params }: Ctx) => {
         ),
       )
       .limit(1);
-    if (!video) return jsonError("Export that video first.", 400);
+    if (!video) return managerError("export_that", 400);
     update.videoId = video.id;
   }
 
@@ -86,7 +86,7 @@ export const PATCH = handle(async (request: Request, { params }: Ctx) => {
     .set(update)
     .where(and(eq(posts.id, post.id), eq(posts.userId, user.id), inArray(posts.status, EDITABLE)))
     .returning({ id: posts.id });
-  if (!row) return jsonError("This post changed meanwhile. Refresh and try again.", 409);
+  if (!row) return managerError("post_changed", 409);
   return NextResponse.json({ ok: true });
 });
 
@@ -95,11 +95,11 @@ export const DELETE = handle(async (_request: Request, { params }: Ctx) => {
   const user = await managerUser();
   if (user instanceof Response) return user;
   const post = await ownedPost(user.id, (await params).id);
-  if (!post) return jsonError("Post not found", 404);
+  if (!post) return managerError("post_not_found", 404);
   const [row] = await getDb()
     .delete(posts)
     .where(and(eq(posts.id, post.id), eq(posts.userId, user.id), inArray(posts.status, EDITABLE)))
     .returning({ id: posts.id });
-  if (!row) return jsonError("Already sent to TikTok, so it can't be unscheduled.", 409);
+  if (!row) return managerError("already_sent_unschedule", 409);
   return NextResponse.json({ ok: true });
 });

@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { env } from "@/lib/env";
+import { errorToken, type ManagerErrorCode } from "@/lib/manager/errors";
 import { tiktokApi, TikTokApiError } from "./client";
 
 // Content Posting API — Upload (draft to the creator's inbox, scope video.upload):
@@ -24,7 +25,13 @@ export type TikTokPublishStatus =
   | "PUBLISH_COMPLETE"
   | "FAILED";
 
-export class VideoSourceError extends Error {}
+export class VideoSourceError extends Error {
+  token: string;
+  constructor(code: ManagerErrorCode, arg?: string | number) {
+    super(arg === undefined ? code : `${code} (${arg})`);
+    this.token = errorToken(code, arg);
+  }
+}
 
 /** Only fetch exports from our own storage (Vercel Blob or this app's origin) to avoid SSRF. */
 export function isAllowedVideoUrl(raw: string): boolean {
@@ -53,11 +60,11 @@ function mimeFor(url: string, headerType: string | null) {
 }
 
 export function planChunks(size: number) {
-  if (size <= 0) throw new VideoSourceError("The exported video is empty.");
-  if (size > MAX_VIDEO_BYTES) throw new VideoSourceError("Video is larger than TikTok's 4 GB limit.");
+  if (size <= 0) throw new VideoSourceError("video_empty");
+  if (size > MAX_VIDEO_BYTES) throw new VideoSourceError("video_too_large");
   if (size <= SINGLE_CHUNK_MAX) return { chunkSize: size, totalChunkCount: 1 };
   const totalChunkCount = Math.floor(size / CHUNK_SIZE);
-  if (totalChunkCount > MAX_CHUNKS) throw new VideoSourceError("Video has too many chunks for TikTok upload.");
+  if (totalChunkCount > MAX_CHUNKS) throw new VideoSourceError("video_too_many_chunks");
   return { chunkSize: CHUNK_SIZE, totalChunkCount };
 }
 
@@ -97,9 +104,9 @@ async function putChunk(uploadUrl: string, bytes: Uint8Array, start: number, tot
 
 async function fetchRange(url: string, start: number, end: number) {
   const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, cache: "no-store", redirect: "error" });
-  if (res.status !== 206) throw new VideoSourceError(`Couldn't read the exported video (${res.status}).`);
+  if (res.status !== 206) throw new VideoSourceError("video_read_failed", res.status);
   const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.byteLength !== end - start + 1) throw new VideoSourceError("Exported video download was truncated.");
+  if (bytes.byteLength !== end - start + 1) throw new VideoSourceError("video_truncated");
   return bytes;
 }
 
@@ -108,7 +115,7 @@ async function fetchRange(url: string, start: number, end: number) {
  * FILE_UPLOAD by default (server streams the Blob in chunks); PULL_FROM_URL when TIKTOK_USE_PULL_FROM_URL=true.
  */
 export async function sendVideoToInbox(accessToken: string, videoUrl: string): Promise<string> {
-  if (!isAllowedVideoUrl(videoUrl)) throw new VideoSourceError("Video URL isn't on an allowed storage host.");
+  if (!isAllowedVideoUrl(videoUrl)) throw new VideoSourceError("video_host");
 
   if (pullFromUrlEnabled()) {
     const { publish_id } = await initInboxUpload(accessToken, { source: "PULL_FROM_URL", video_url: videoUrl });
@@ -117,12 +124,12 @@ export async function sendVideoToInbox(accessToken: string, videoUrl: string): P
 
   const head = await fetch(videoUrl, { method: "HEAD", cache: "no-store", redirect: "error" });
   const headSize = Number(head.headers.get("content-length") ?? 0);
-  if (!head.ok) throw new VideoSourceError(`Couldn't reach the exported video (${head.status}).`);
+  if (!head.ok) throw new VideoSourceError("video_unreachable", head.status);
 
   // Small videos (≤64 MB, i.e. almost every short) or unknown size: download once, upload from memory.
   if (!headSize || headSize <= SINGLE_CHUNK_MAX) {
     const res = await fetch(videoUrl, { cache: "no-store", redirect: "error" });
-    if (!res.ok) throw new VideoSourceError(`Couldn't download the exported video (${res.status}).`);
+    if (!res.ok) throw new VideoSourceError("video_download_failed", res.status);
     const bytes = new Uint8Array(await res.arrayBuffer());
     const size = bytes.byteLength;
     const { chunkSize, totalChunkCount } = planChunks(size);
@@ -176,24 +183,30 @@ export async function fetchPublishStatus(accessToken: string, publishId: string)
   return { status: data.status as TikTokPublishStatus, failReason: data.fail_reason ?? null };
 }
 
-const FRIENDLY: Record<string, string> = {
-  spam_risk_too_many_pending_share:
-    "TikTok allows 5 unposted drafts per 24h. Post or delete drafts in your TikTok inbox, then retry.",
-  spam_risk_too_many_posts: "This account hit TikTok's daily API posting limit. Try again tomorrow.",
-  spam_risk_user_banned_from_posting: "TikTok has blocked this account from posting.",
-  access_token_invalid: "TikTok access expired. Reconnect the account.",
-  scope_not_authorized: "Reconnect the account and allow video uploads.",
-  url_ownership_unverified: "The export domain isn't verified in the TikTok developer portal (PULL_FROM_URL).",
-  rate_limit_exceeded: "TikTok rate limit hit. Try again in a minute.",
-  auth_removed: "The TikTok account removed access to 0dB.studio. Reconnect it.",
-  file_format_check_failed: "TikTok couldn't read this video format.",
-  duration_check_failed: "Video duration isn't accepted by TikTok.",
-  frame_rate_check_failed: "Video frame rate isn't accepted by TikTok (23–60 fps).",
-  picture_size_check_failed: "Video dimensions aren't accepted by TikTok.",
-  video_pull_failed: "TikTok couldn't download the video. Try again.",
-  internal: "TikTok had an internal error. Try again.",
-};
+// TikTok error codes / fail reasons with a dedicated message in the "manager" namespace (errors.*).
+const KNOWN = new Set<string>([
+  "spam_risk_too_many_pending_share",
+  "spam_risk_too_many_posts",
+  "spam_risk_user_banned_from_posting",
+  "access_token_invalid",
+  "scope_not_authorized",
+  "url_ownership_unverified",
+  "rate_limit_exceeded",
+  "auth_removed",
+  "file_format_check_failed",
+  "duration_check_failed",
+  "frame_rate_check_failed",
+  "picture_size_check_failed",
+  "video_pull_failed",
+  "internal",
+  "upload_failed",
+  "no_upload_url",
+]);
 
-export function friendlyTikTokError(codeOrReason: string, fallback?: string) {
-  return FRIENDLY[codeOrReason] ?? fallback ?? `TikTok error: ${codeOrReason}`;
+/** Translatable error token for a TikTok error code or publish fail_reason. */
+export function tiktokErrorToken(codeOrReason: string): string {
+  if (KNOWN.has(codeOrReason)) return errorToken(codeOrReason as ManagerErrorCode);
+  const http = /^upload_http_(\d+)$/.exec(codeOrReason);
+  if (http) return errorToken("upload_rejected", http[1]);
+  return errorToken("tiktok_error", codeOrReason.replace(/[^\w.-]/g, "").slice(0, 60));
 }

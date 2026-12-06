@@ -1,6 +1,8 @@
 import "server-only";
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
+import { presetLabel } from "@/lib/studio/captions/presets";
+import type { FrameFormat, VideoSpec } from "@/lib/studio/types";
 import { needsReconnect } from "@/lib/tiktok/client";
 import { publicError } from "./delivery";
 import {
@@ -8,10 +10,8 @@ import {
   dateKeyInTz,
   dayOfMonth,
   startOfWeek,
-  slotLabel,
+  slotRef,
   timeInTz,
-  weekdayShort,
-  weekRangeLabel,
   zonedTimeToUtc,
   DATE_KEY_RE,
 } from "./time";
@@ -46,7 +46,38 @@ export const videoRefColumns = {
   batchName: batches.name,
   songTitle: songs.title,
   exportUrl: videos.exportUrl,
+  spec: videos.spec,
 };
+
+export type VideoRow = {
+  id: string;
+  batchId: string;
+  batchName: string;
+  songTitle: string;
+  exportUrl: string | null;
+  spec: unknown;
+};
+
+const FORMATS: readonly FrameFormat[] = ["portrait", "landscape", "photo", "square"];
+
+// Only the few spec fields the posters need go to the client (specs carry cuts, lyrics, clips…).
+export function toVideoRef({ spec: raw, ...row }: VideoRow): VideoRef {
+  const spec = (raw && typeof raw === "object" ? raw : {}) as Partial<VideoSpec>;
+  let styleLabel: string | null = null;
+  if (spec.caption && "preset" in spec.caption) {
+    try {
+      styleLabel = presetLabel(spec.caption);
+    } catch {
+      // Older specs may reference presets that no longer exist.
+    }
+  }
+  return {
+    ...row,
+    title: typeof spec.title === "string" && spec.title.trim() ? spec.title : null,
+    styleLabel,
+    format: spec.format && FORMATS.includes(spec.format) ? spec.format : null,
+  };
+}
 
 export async function listAccountSummaries(userId: string, now: Date): Promise<AccountSummary[]> {
   const db = getDb();
@@ -81,12 +112,12 @@ export async function listAccountSummaries(userId: string, now: Date): Promise<A
     const reconnect = needsReconnect(a, now);
 
     let pill: AccountSummary["pill"];
-    if (reconnect) pill = { kind: "reconnect", label: "Reconnect" };
-    else if (!a.active) pill = { kind: "paused", label: "Paused" };
-    else if (inbox > 0) pill = { kind: "drafts", label: `${inbox} draft${inbox === 1 ? "" : "s"} need${inbox === 1 ? "s" : ""} you` };
-    else if (failed > 0) pill = { kind: "failed", label: `${failed} failed` };
-    else if (scheduled.length > 0) pill = { kind: "live", label: "Live" };
-    else pill = { kind: "idle", label: "Nothing scheduled" };
+    if (reconnect) pill = { kind: "reconnect", count: 0 };
+    else if (!a.active) pill = { kind: "paused", count: 0 };
+    else if (inbox > 0) pill = { kind: "drafts", count: inbox };
+    else if (failed > 0) pill = { kind: "failed", count: failed };
+    else if (scheduled.length > 0) pill = { kind: "live", count: scheduled.length };
+    else pill = { kind: "idle", count: 0 };
 
     return {
       id: a.id,
@@ -98,7 +129,7 @@ export async function listAccountSummaries(userId: string, now: Date): Promise<A
       active: a.active,
       needsReconnect: reconnect,
       pill,
-      nextPostLabel: next ? slotLabel(next, a.timezone, now) : null,
+      nextPost: next ? slotRef(next, a.timezone, now) : null,
       counts: { scheduled: scheduled.length, inbox, failed },
     };
   });
@@ -142,7 +173,6 @@ export async function getWeekView(
     const date = addDays(weekStart, i);
     return {
       date,
-      weekday: weekdayShort(date),
       dayOfMonth: dayOfMonth(date),
       isToday: date === today,
       isPast: date < today,
@@ -162,7 +192,6 @@ export async function getWeekView(
     timezone: tz,
     today,
     weekStart,
-    label: weekRangeLabel(weekStart),
     isCurrentWeek: weekStart === startOfWeek(today),
     prevWeek: addDays(weekStart, -7),
     nextWeek: addDays(weekStart, 7),
@@ -171,7 +200,7 @@ export async function getWeekView(
 }
 
 export function toPostView(
-  r: { id: string; status: string; scheduledFor: Date; error: string | null; video: VideoRef },
+  r: { id: string; status: string; scheduledFor: Date; error: string | null; video: VideoRow },
   tz: string,
 ): PostView {
   return {
@@ -180,7 +209,7 @@ export function toPostView(
     scheduledFor: r.scheduledFor.toISOString(),
     time: timeInTz(r.scheduledFor, tz),
     error: publicError(r.status, r.error),
-    video: r.video,
+    video: toVideoRef(r.video),
   };
 }
 
@@ -213,6 +242,8 @@ export async function getLibrary(userId: string): Promise<{ batches: LibraryBatc
 
   return {
     batches: batchRows.map((b) => ({ ...b, total: Number(b.total), exported: Number(b.exported) })),
-    videos: videoRows.filter((v): v is LibraryVideo => Boolean(v.exportUrl)),
+    videos: videoRows
+      .map(toVideoRef)
+      .filter((v): v is LibraryVideo => Boolean(v.exportUrl)),
   };
 }

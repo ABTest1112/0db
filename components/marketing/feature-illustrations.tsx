@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useMessages } from "@/lib/i18n/client";
 
 const PACING = {
   smart: [4, 2, 2, 6, 2, 4, 4],
@@ -18,6 +19,7 @@ const WAVE = Array.from({ length: 72 }, (_, i) => {
 });
 
 export function BeatIllustration() {
+  const m = useMessages("marketing").features;
   const [pacing, setPacing] = useState<Pacing>("smart");
   const lengths = PACING[pacing];
   const cuts = new Set<number>();
@@ -29,7 +31,7 @@ export function BeatIllustration() {
 
   return (
     <div className="flex h-full flex-col justify-between gap-4 p-5">
-      <div className="relative h-16">
+      <div className="relative h-16" dir="ltr">
         <div className="absolute inset-0 flex items-center gap-[2px]" aria-hidden>
           {WAVE.map((h, i) => (
             <span key={i} className="flex-1 rounded-full bg-ink/25" style={{ height: `${h}%` }} />
@@ -48,7 +50,7 @@ export function BeatIllustration() {
           <span className="mk-playhead absolute top-[-6px] bottom-[-6px] w-[2px] rounded-full bg-[#ff4d3d]" style={{ "--len": "6s" } as CSSProperties} />
         </div>
       </div>
-      <div className="flex h-9 overflow-hidden rounded-lg" aria-hidden>
+      <div className="flex h-9 overflow-hidden rounded-lg" dir="ltr" aria-hidden>
         {segments.map((n, i) => (
           <div
             key={i}
@@ -65,18 +67,18 @@ export function BeatIllustration() {
           </div>
         ))}
       </div>
-      <div className="flex gap-1.5" role="group" aria-label="Cut pacing">
+      <div className="flex gap-1.5" role="group" aria-label={m.pacingLabel}>
         {(Object.keys(PACING) as Pacing[]).map((p) => (
           <button
             key={p}
             type="button"
             aria-pressed={pacing === p}
             onClick={() => setPacing(p)}
-            className={`rounded-full border px-3 py-1 text-xs font-medium capitalize transition ${
+            className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
               pacing === p ? "border-ink bg-ink text-white" : "border-line/50 bg-card text-ink hover:bg-card-2"
             }`}
           >
-            {p}
+            {m.pacing[p]}
           </button>
         ))}
       </div>
@@ -84,15 +86,10 @@ export function BeatIllustration() {
   );
 }
 
-const LYRICS = [
-  { t: "0:12.4", words: ["the", "city's", "asleep", "but", "i'm"] },
-  { t: "0:14.1", words: ["wide", "awake", "in", "the", "static"] },
-  { t: "0:16.0", words: ["say", "it", "back", "to", "me", "slow"] },
-];
-const TOTAL = LYRICS.reduce((n, l) => n + l.words.length, 0);
-const STARTS = LYRICS.map((_, i) => LYRICS.slice(0, i).reduce((n, l) => n + l.words.length, 0));
-
 export function LyricIllustration() {
+  const lyrics = useMessages("marketing").features.lyrics;
+  const total = lyrics.reduce((n, l) => n + l.words.length, 0);
+  const starts = lyrics.map((_, i) => lyrics.slice(0, i).reduce((n, l) => n + l.words.length, 0));
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(6);
 
@@ -101,7 +98,7 @@ export function LyricIllustration() {
     if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let id: ReturnType<typeof setInterval> | undefined;
     const io = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && !id) id = setInterval(() => setPos((p) => (p + 1) % (TOTAL + 3)), 340);
+      if (entry.isIntersecting && !id) id = setInterval(() => setPos((p) => (p + 1) % (total + 3)), 340);
       if (!entry.isIntersecting && id) {
         clearInterval(id);
         id = undefined;
@@ -112,19 +109,21 @@ export function LyricIllustration() {
       io.disconnect();
       if (id) clearInterval(id);
     };
-  }, []);
+  }, [total]);
 
   return (
     <div ref={ref} className="flex h-full flex-col justify-center gap-1.5 p-5" aria-hidden>
-      {LYRICS.map((line, li) => {
-        const start = STARTS[li];
+      {lyrics.map((line, li) => {
+        const start = starts[li];
         const active = pos >= start && pos < start + line.words.length;
         return (
           <div
             key={line.t}
             className={`flex items-baseline gap-3 rounded-xl px-3 py-2 transition-colors duration-300 ${active ? "bg-card shadow-sm" : ""}`}
           >
-            <span className="w-11 shrink-0 font-mono text-[10px] tabular-nums text-muted">{line.t}</span>
+            <span className="w-11 shrink-0 font-mono text-[10px] tabular-nums text-muted" dir="ltr">
+              {line.t}
+            </span>
             <span className="flex flex-wrap gap-x-1.5 text-[15px] font-semibold tracking-[-0.01em]">
               {line.words.map((w, j) => {
                 const idx = start + j;
@@ -158,7 +157,7 @@ const GLYPHS: { ch: string; d: string }[] = [
 
 export function GlyphIllustration() {
   return (
-    <div className="grid h-full grid-cols-[1.3fr_1fr] gap-2 p-4" aria-hidden>
+    <div className="grid h-full grid-cols-[1.3fr_1fr] gap-2 p-4" dir="ltr" aria-hidden>
       <div className="relative rounded-xl border border-line/40 bg-card">
         <span className="absolute inset-x-3 top-[28%] border-t border-dashed border-line/50" />
         <span className="absolute inset-x-3 top-[50%] border-t border-dashed border-line/40" />

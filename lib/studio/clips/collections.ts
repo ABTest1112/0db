@@ -16,17 +16,13 @@ export function proceduralClips(collectionId: string): ClipSource[] {
   }));
 }
 
-export const STOCK_PRESETS = [
-  { id: "night city", name: "Night city" },
-  { id: "nature", name: "Nature" },
-  { id: "car driving", name: "Car" },
-  { id: "dance", name: "Dance" },
-  { id: "concert crowd", name: "Crowd" },
-  { id: "abstract", name: "Abstract" },
-];
-
 export const MY_CLIPS = "My clips";
 
 export function isProcedural(id: string) {
   return id.startsWith("proc:");
+}
+
+// The user's own footage: uploaded to the account ("clip:") or kept in this browser ("local:").
+export function isOwnClip(id: string) {
+  return id.startsWith("clip:") || id.startsWith("local:");
 }

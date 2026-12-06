@@ -205,9 +205,21 @@
     transform: translateX(-50%);
   }
 }
+/* In RTL the track starts at the right edge, so the loop has to travel the other way. */
+@keyframes mk-marquee-rtl {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(50%);
+  }
+}
 .mk-marquee {
   width: max-content;
   animation: mk-marquee var(--dur, 90s) linear infinite;
+}
+[dir="rtl"] .mk-marquee {
+  animation-name: mk-marquee-rtl;
 }
 .mk-marquee[data-reverse="true"] {
   animation-direction: reverse;

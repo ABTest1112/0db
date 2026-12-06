@@ -12,8 +12,9 @@ import batch from "./batch";
 import editor from "./editor";
 import fonts from "./fonts";
 import hooks from "./hooks";
+import engine from "./engine";
 
-const all = { common, marketing, legal, auth, pricing, account, manager, app, setup, batch, editor, fonts, hooks };
+const all = { common, marketing, legal, auth, pricing, account, manager, app, setup, batch, editor, fonts, hooks, engine };
 
 export type Namespace = keyof typeof all;
 export type Dictionary = { [N in Namespace]: (typeof all)[N]["en"] };

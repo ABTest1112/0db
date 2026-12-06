@@ -1,9 +1,7 @@
 // Timezone math for daily post slots using only Intl (no date libs). Safe on server and client.
+import type { SlotRef } from "./types";
 
 export type DateKey = string; // YYYY-MM-DD (a calendar day in some timezone)
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 export const POST_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -105,11 +103,6 @@ export function diffDays(a: DateKey, b: DateKey): number {
   return Math.round((Date.UTC(ay, am - 1, ad) - Date.UTC(by, bm - 1, bd)) / 86_400_000);
 }
 
-export function weekdayShort(key: DateKey): string {
-  const [y, m, d] = parseKey(key);
-  return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-}
-
 /** Monday of the week containing `key`. */
 export function startOfWeek(key: DateKey): DateKey {
   const [y, m, d] = parseKey(key);
@@ -121,28 +114,58 @@ export function dayOfMonth(key: DateKey): number {
   return parseKey(key)[2];
 }
 
-export function monthDay(key: DateKey): string {
-  const [, m, d] = parseKey(key);
-  return `${MONTHS[m - 1]} ${d}`;
+export function slotRef(at: Date, tz: string, now: Date): SlotRef {
+  const date = dateKeyInTz(at, tz);
+  return { date, time: timeInTz(at, tz), inDays: diffDays(date, dateKeyInTz(now, tz)) };
 }
 
-export function weekRangeLabel(weekStart: DateKey): string {
-  const end = addDays(weekStart, 6);
-  const [, sm] = parseKey(weekStart);
-  const [, em, ed] = parseKey(end);
-  return sm === em ? `${monthDay(weekStart)} – ${ed}` : `${monthDay(weekStart)} – ${MONTHS[em - 1]} ${ed}`;
+// ---------- Display (locale-aware) ----------
+
+const displayFormatters = new Map<string, Intl.DateTimeFormat>();
+function display(locale: string, opts: Intl.DateTimeFormatOptions) {
+  const id = `${locale}|${JSON.stringify(opts)}`;
+  let f = displayFormatters.get(id);
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, { ...opts, timeZone: "UTC" });
+    displayFormatters.set(id, f);
+  }
+  return f;
 }
 
-/** "Today 18:00", "Tue 18:00" (within a week) or "Dec 12 18:00". */
-export function slotLabel(at: Date, tz: string, now: Date): string {
-  const key = dateKeyInTz(at, tz);
-  const today = dateKeyInTz(now, tz);
-  const diff = diffDays(key, today);
-  const time = timeInTz(at, tz);
-  if (diff === 0) return `Today ${time}`;
-  if (diff === 1) return `Tomorrow ${time}`;
-  if (diff > 1 && diff < 7) return `${weekdayShort(key)} ${time}`;
-  return `${monthDay(key)} ${time}`;
+// Noon UTC so the calendar day never shifts, whatever the formatter does.
+function keyToDate(key: DateKey) {
+  const [y, m, d] = parseKey(key);
+  return new Date(Date.UTC(y, m - 1, d, 12));
+}
+
+export function weekdayName(key: DateKey, locale: string, style: "short" | "long" = "short"): string {
+  return display(locale, { weekday: style }).format(keyToDate(key));
+}
+
+/** "Dec 12" / "12 בדצמ׳" */
+export function monthDayLabel(key: DateKey, locale: string): string {
+  return display(locale, { month: "short", day: "numeric" }).format(keyToDate(key));
+}
+
+/** "Dec 1 – 7" / "1–7 בדצמ׳" */
+export function weekRangeLabel(weekStart: DateKey, locale: string): string {
+  return display(locale, { month: "short", day: "numeric" }).formatRange(
+    keyToDate(weekStart),
+    keyToDate(addDays(weekStart, 6)),
+  );
+}
+
+/** "Today 18:00", "Tue 18:00" (within a week) or "Dec 12 18:00", using the caller's translated templates. */
+export function formatSlot(
+  slot: SlotRef,
+  locale: string,
+  t: { today: string; tomorrow: string; day: string },
+): string {
+  const fill = (tpl: string, day = "") => tpl.replace("{time}", slot.time).replace("{day}", day);
+  if (slot.inDays === 0) return fill(t.today);
+  if (slot.inDays === 1) return fill(t.tomorrow);
+  if (slot.inDays > 1 && slot.inDays < 7) return fill(t.day, weekdayName(slot.date, locale));
+  return fill(t.day, monthDayLabel(slot.date, locale));
 }
 
 export type Slot = { date: DateKey; at: Date };

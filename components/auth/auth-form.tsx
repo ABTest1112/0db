@@ -4,16 +4,31 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeRedirect } from "@/components/auth/safe-redirect";
+import { useMessages } from "@/lib/i18n/client";
+import type { Dictionary } from "@/lib/i18n/messages";
 
 const input =
   "w-full rounded-2xl border border-line/50 bg-card-3 px-4 py-3 text-[15px] text-ink placeholder:text-placeholder outline-none transition focus:border-ink focus:bg-card focus:ring-2 focus:ring-ink/10";
 const label = "mb-1.5 block text-xs font-medium uppercase tracking-[0.14em] text-muted";
 
+type Errors = Dictionary["auth"]["errors"];
+
+// The API answers in English; show the matching message in the page's language instead.
+function errorFor(mode: "login" | "signup", status: number, serverMessage: string | undefined, e: Errors): string {
+  if (status === 503) return e.notConfigured;
+  if (status === 429) return mode === "login" ? e.tooManyLogin : e.tooManySignup;
+  if (status === 409) return e.exists;
+  if (mode === "login" && (status === 401 || status === 400)) return e.invalidCredentials;
+  if (mode === "signup" && status === 400) return /password/i.test(serverMessage ?? "") ? e.passwordShort : e.invalidEmail;
+  return e.generic;
+}
+
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+  const m = useMessages("auth");
   const router = useRouter();
   const params = useSearchParams();
   const requested = safeRedirect(params.get("redirect"), "");
-  const redirect = requested || "/studio";
+  const redirect = requested || "/dashboard";
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -34,11 +49,15 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         body: JSON.stringify(data),
       });
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-      if (!res.ok || !json.ok) throw new Error(json.error ?? "Something went wrong. Please try again.");
+      if (!res.ok || !json.ok) {
+        setError(errorFor(mode, res.status, json.error, m.errors));
+        setPending(false);
+        return;
+      }
       router.replace(redirect);
       router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+    } catch {
+      setError(m.errors.network);
       setPending(false);
     }
   }
@@ -49,29 +68,37 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         {isSignup && (
           <div>
             <label htmlFor="a-name" className={label}>
-              Name
+              {m.form.name}
             </label>
-            <input id="a-name" name="name" autoComplete="name" maxLength={100} className={input} placeholder="Artist name" />
+            <input
+              id="a-name"
+              name="name"
+              autoComplete="name"
+              maxLength={100}
+              className={input}
+              placeholder={m.form.namePlaceholder}
+            />
           </div>
         )}
         <div>
           <label htmlFor="a-email" className={label}>
-            Email
+            {m.form.email}
           </label>
           <input
             id="a-email"
             name="email"
             type="email"
+            dir="ltr"
             required
             autoComplete="email"
             maxLength={254}
-            className={input}
-            placeholder="you@example.com"
+            className={`${input} text-start rtl:text-end`}
+            placeholder={m.form.emailPlaceholder}
           />
         </div>
         <div>
           <label htmlFor="a-password" className={label}>
-            Password
+            {m.form.password}
           </label>
           <input
             id="a-password"
@@ -82,7 +109,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             maxLength={128}
             autoComplete={isSignup ? "new-password" : "current-password"}
             className={input}
-            placeholder={isSignup ? "At least 8 characters" : "Your password"}
+            placeholder={isSignup ? m.form.passwordNewPlaceholder : m.form.passwordPlaceholder}
           />
         </div>
         {error && (
@@ -98,13 +125,13 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           {pending && (
             <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden />
           )}
-          {isSignup ? (pending ? "Creating account…" : "Create account") : pending ? "Signing in…" : "Sign in"}
+          {isSignup ? (pending ? m.form.creating : m.form.create) : pending ? m.form.signingIn : m.form.signIn}
         </button>
       </form>
       <p className="mt-6 text-center text-sm text-muted">
-        {isSignup ? "Already have an account? " : "New to 0dB.studio? "}
+        {isSignup ? m.form.haveAccount : m.form.newHere}{" "}
         <Link href={switchHref} className="font-medium text-ink underline-offset-4 hover:underline">
-          {isSignup ? "Sign in" : "Create an account"}
+          {isSignup ? m.form.signIn : m.form.createAccount}
         </Link>
       </p>
     </>

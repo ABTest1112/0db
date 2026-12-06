@@ -3,49 +3,57 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { PLANS, type BillingInterval, type Plan, type PlanId } from "@/lib/plans";
+import { useMessages } from "@/lib/i18n/client";
+import { fmt } from "@/lib/i18n/config";
+import type { Dictionary } from "@/lib/i18n/messages";
 import { ArrowIcon, CheckIcon } from "@/components/pricing/icons";
 import { InfoTip } from "@/components/pricing/info-tip";
 
-const TIKTOK_NOTE = "Connect this many, and run each one in Manager.";
-const MANAGER_NOTE =
-  "Schedules a video a day from your batches and sends it to each account's TikTok inbox. Each video is one of your exports. Instagram is coming soon.";
-
-type Row = { label: string; value: ReactNode; tip?: string };
+type M = Dictionary["pricing"];
+type Row = { id: string; label: string; value: ReactNode; tip?: string };
 type Group = { title: string; rows: Row[] };
 
-const Check = () => (
-  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-ink text-white">
-    <CheckIcon className="h-3 w-3" />
-    <span className="sr-only">Included</span>
-  </span>
-);
+function Check({ label }: { label: string }) {
+  return (
+    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-ink text-white">
+      <CheckIcon className="h-3 w-3" />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
 
-function featureGroups(plan: Plan): Group[] {
+function Dash({ label }: { label: string }) {
+  return <span aria-label={label}>—</span>;
+}
+
+function featureGroups(plan: Plan, m: M): Group[] {
+  const yes = <Check label={m.included} />;
+  const no = <Dash label={m.notIncluded} />;
   return [
     {
-      title: "Creating",
+      title: m.groups.creating,
       rows: [
-        { label: "Video exports per month", value: plan.exportsPerMonth },
-        { label: "AI lyric transcription", value: plan.transcription ? <Check /> : "—" },
+        { id: "exports", label: m.rows.exports, value: plan.exportsPerMonth },
+        { id: "transcription", label: m.rows.transcription, value: plan.transcription ? yes : no },
       ],
     },
     {
-      title: "Posting",
+      title: m.groups.posting,
       rows: [
-        { label: "TikTok accounts", value: plan.tiktokAccounts, tip: TIKTOK_NOTE },
-        { label: "Manager", value: plan.manager ? <Check /> : "—", tip: MANAGER_NOTE },
+        { id: "tiktok", label: m.rows.tiktok, value: plan.tiktokAccounts, tip: m.notes.tiktok },
+        { id: "manager", label: m.rows.manager, value: plan.manager ? yes : no, tip: m.notes.manager },
       ],
     },
     {
-      title: "Storage & uploads",
+      title: m.groups.storage,
       rows: [
-        { label: "Source storage", value: `${plan.storageGb} GB` },
-        { label: "Songs stored at once", value: plan.songsStored },
+        { id: "storage", label: m.rows.storage, value: fmt(m.gb, { n: plan.storageGb }) },
+        { id: "songs", label: m.rows.songs, value: plan.songsStored },
       ],
     },
     {
-      title: "Billing",
-      rows: [{ label: "Cancel anytime", value: <Check /> }],
+      title: m.groups.billing,
+      rows: [{ id: "cancel", label: m.rows.cancel, value: yes }],
     },
   ];
 }
@@ -53,6 +61,7 @@ function featureGroups(plan: Plan): Group[] {
 type Notice = { kind: "config" | "error"; message: string };
 
 export function PricingPlans({ currentPlan }: { currentPlan: PlanId | null }) {
+  const m = useMessages("pricing");
   const [interval, setBillingInterval] = useState<BillingInterval>("monthly");
   const [pending, setPending] = useState<PlanId | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -77,16 +86,11 @@ export function PricingPlans({ currentPlan }: { currentPlan: PlanId | null }) {
         window.location.assign(data.url);
         return;
       }
-      if (res.status === 503) {
-        setNotice({
-          kind: "config",
-          message: "Billing isn't configured yet — add your Polar keys to start taking payments.",
-        });
-      } else {
-        setNotice({ kind: "error", message: data.error ?? "Something went wrong. Please try again." });
-      }
+      if (res.status === 503) setNotice({ kind: "config", message: m.errors.notConfigured });
+      else if (res.status === 502) setNotice({ kind: "error", message: m.errors.checkout });
+      else setNotice({ kind: "error", message: m.errors.generic });
     } catch {
-      setNotice({ kind: "error", message: "Network error. Check your connection and try again." });
+      setNotice({ kind: "error", message: m.errors.network });
     }
     setPending(null);
   }
@@ -96,7 +100,7 @@ export function PricingPlans({ currentPlan }: { currentPlan: PlanId | null }) {
       <div className="mt-10 flex flex-wrap items-center gap-3">
         <div
           role="radiogroup"
-          aria-label="Billing interval"
+          aria-label={m.interval.label}
           className="inline-flex rounded-full border border-line/50 bg-card p-1 shadow-sm"
         >
           {(["monthly", "annual"] as const).map((value) => {
@@ -112,13 +116,13 @@ export function PricingPlans({ currentPlan }: { currentPlan: PlanId | null }) {
                   active ? "bg-ink text-white shadow-sm" : "text-muted hover:text-ink"
                 }`}
               >
-                {value}
+                {m.interval[value]}
               </button>
             );
           })}
         </div>
         <span className="rounded-full border border-line/50 bg-card-3 px-3 py-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-ink-2">
-          1 week trial
+          {m.trial}
         </span>
       </div>
 
@@ -151,33 +155,29 @@ export function PricingPlans({ currentPlan }: { currentPlan: PlanId | null }) {
 
       <div className="mt-6 space-y-2 px-1 text-xs leading-relaxed text-muted sm:text-[13px]">
         <p>
-          <span className="font-medium text-ink-2">TikTok accounts:</span> {TIKTOK_NOTE}
+          <span className="font-medium text-ink-2">{m.rows.tiktok}:</span> {m.notes.tiktok}
         </p>
         <p>
-          <span className="font-medium text-ink-2">Manager:</span> {MANAGER_NOTE}
+          <span className="font-medium text-ink-2">{m.rows.manager}:</span> {m.notes.manager}
         </p>
+        <p>{m.freeNote}</p>
       </div>
 
       <section className="mt-10 flex flex-col gap-6 rounded-[24px] border border-line/50 bg-card p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-16px_rgba(16,24,40,0.16)] sm:p-8 md:flex-row md:items-center md:justify-between">
         <div className="max-w-xl">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Enterprise</h2>
-          <p className="mt-3 text-lg font-medium leading-snug tracking-[-0.01em] text-ink sm:text-xl">
-            Built around what your team needs. Tell us what you are working on and we will put together the
-            rest.
-          </p>
+          <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">{m.enterprise.title}</h2>
+          <p className="mt-3 text-lg font-medium leading-snug tracking-[-0.01em] text-ink sm:text-xl">{m.enterprise.body}</p>
         </div>
         <Link
           href="/contact"
           className="group inline-flex h-11 shrink-0 items-center justify-center gap-2 self-start rounded-full border border-line/60 bg-card px-6 text-xs font-semibold uppercase tracking-[0.14em] text-ink shadow-sm transition hover:border-ink hover:bg-ink hover:text-white md:self-auto"
         >
-          Contact us
-          <ArrowIcon className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+          {m.enterprise.cta}
+          <ArrowIcon className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
         </Link>
       </section>
 
-      <p className="mt-10 text-center text-xs text-muted">
-        Secure checkout &amp; billing handled by Polar. Cancel anytime.
-      </p>
+      <p className="mt-10 text-center text-xs text-muted">{m.secure}</p>
     </div>
   );
 }
@@ -197,8 +197,10 @@ function PlanCard({
   disabled: boolean;
   onSelect: () => void;
 }) {
+  const m = useMessages("pricing");
   const annual = interval === "annual";
   const price = annual ? plan.annualMonthlyPrice : plan.monthlyPrice;
+  const name = m.plans[plan.id];
 
   return (
     <article
@@ -207,22 +209,22 @@ function PlanCard({
       }`}
     >
       <header className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-ink">{plan.name}</h2>
+        <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-ink">{name}</h2>
         {plan.popular && (
           <span className="rounded-full bg-ink px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
-            Most popular
+            {m.popular}
           </span>
         )}
       </header>
 
       <div className="mt-6 flex items-baseline gap-1">
-        <span className="text-5xl font-semibold tracking-[-0.045em] text-ink tabular-nums sm:text-6xl">
+        <span dir="ltr" className="text-5xl font-semibold tracking-[-0.045em] text-ink tabular-nums sm:text-6xl">
           ${price}
         </span>
-        <span className="text-base font-medium text-muted">/mo</span>
+        <span className="text-base font-medium text-muted">{m.perMonth}</span>
       </div>
       <p className="mt-1 h-5 text-sm text-muted" aria-live="polite">
-        {annual ? `billed $${plan.annualMonthlyPrice * 12} yearly` : ""}
+        {annual ? fmt(m.billedYearly, { price: `$${plan.annualMonthlyPrice * 12}` }) : ""}
       </p>
 
       <button
@@ -236,19 +238,19 @@ function PlanCard({
             : "bg-ink text-white shadow-sm hover:-translate-y-px hover:bg-ink/90 hover:shadow-md active:translate-y-0 disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0"
         }`}
       >
-        {isCurrent ? "Current plan" : pending ? "Redirecting…" : `Get ${plan.name}`}
+        {isCurrent ? m.current : pending ? m.redirecting : fmt(m.get, { plan: name })}
       </button>
 
       <div className="mt-8 space-y-6">
-        {featureGroups(plan).map((group) => (
+        {featureGroups(plan, m).map((group) => (
           <div key={group.title}>
             <h3 className="text-[11px] font-medium uppercase tracking-[0.14em] text-placeholder">{group.title}</h3>
             <ul className="mt-2 divide-y divide-line/25 border-t border-line/25">
               {group.rows.map((row) => (
-                <li key={row.label} className="flex items-center justify-between gap-4 py-2.5 text-sm">
+                <li key={row.id} className="flex items-center justify-between gap-4 py-2.5 text-sm">
                   <span className="inline-flex items-center gap-1.5 text-ink-2">
                     {row.label}
-                    {row.tip && <InfoTip label={row.label} text={row.tip} />}
+                    {row.tip && <InfoTip label={fmt(m.about, { label: row.label })} text={row.tip} />}
                   </span>
                   <span className="font-medium text-ink tabular-nums">{row.value}</span>
                 </li>

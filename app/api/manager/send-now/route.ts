@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
-import { NotConfiguredError, handle, jsonError } from "@/lib/api";
+import { handle } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 import { features } from "@/lib/env";
-import { claimPost, createSendingPost, deliverPost, managerUser, ownedAccount } from "@/lib/manager/delivery";
+import {
+  claimPost,
+  createSendingPost,
+  deliverPost,
+  managerError,
+  managerUser,
+  ownedAccount,
+} from "@/lib/manager/delivery";
 import { needsReconnect } from "@/lib/tiktok/client";
 
 // Downloading the export and uploading it to TikTok can take a while for larger files.
@@ -23,12 +30,12 @@ const bodySchema = z
 export const POST = handle(async (request: Request) => {
   const user = await managerUser();
   if (user instanceof Response) return user;
-  if (!features.tiktok) throw new NotConfiguredError("TikTok", ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"]);
+  if (!features.tiktok) return managerError("tiktok_not_configured", 503, { notConfigured: true });
 
   const body = bodySchema.parse(await request.json());
   const account = await ownedAccount(user.id, body.accountId);
-  if (!account) return jsonError("Account not found", 404);
-  if (needsReconnect(account)) return jsonError("Reconnect this TikTok account first.", 409, { reconnect: true });
+  if (!account) return managerError("account_not_found", 404);
+  if (needsReconnect(account)) return managerError("reconnect_first", 409, { reconnect: true });
 
   const db = getDb();
   let post: { id: string; userId: string; videoId: string } | null;
@@ -44,9 +51,9 @@ export const POST = handle(async (request: Request) => {
         ),
       )
       .limit(1);
-    if (!owned) return jsonError("Post not found", 404);
+    if (!owned) return managerError("post_not_found", 404);
     post = await claimPost(owned.id, ["scheduled", "failed"]);
-    if (!post) return jsonError("This post is already on its way to TikTok.", 409);
+    if (!post) return managerError("already_sending", 409);
   } else {
     const [video] = await db
       .select({ id: schema.videos.id })
@@ -59,11 +66,11 @@ export const POST = handle(async (request: Request) => {
         ),
       )
       .limit(1);
-    if (!video) return jsonError("Export this video in the studio first.", 400);
+    if (!video) return managerError("export_first", 400);
     post = await createSendingPost(user.id, account.id, video.id);
   }
 
   const result = await deliverPost(post, account);
-  if (!result.ok) return jsonError(result.error, 502, { postId: post.id });
+  if (!result.ok) return managerError(result.error, 502, { postId: post.id });
   return NextResponse.json({ ok: true, postId: post.id, username: account.username });
 });

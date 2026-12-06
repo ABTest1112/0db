@@ -3,18 +3,24 @@ import { clientIp, rateLimit } from "@/app/api/auth/rate-limit";
 import { handle, jsonError } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 import { env, features } from "@/lib/env";
+import { fmt } from "@/lib/i18n/config";
+import { dictionaryFor } from "@/lib/i18n/messages";
 import { site } from "@/lib/site";
 
+// Issue messages are error codes; the form translates them (English text is sent along for API clients).
 const Body = z.object({
-  name: z.string().trim().min(1, "Please enter your name").max(100, "Name must be 100 characters or fewer"),
-  email: z.string().trim().pipe(z.email("Enter a valid email address")),
-  message: z
-    .string()
-    .trim()
-    .min(10, "Message must be at least 10 characters")
-    .max(5000, "Message must be 5000 characters or fewer"),
+  name: z.string().trim().min(1, "name_required").max(100, "name_too_long"),
+  email: z.string().trim().pipe(z.email("email_invalid")),
+  message: z.string().trim().min(10, "message_too_short").max(5000, "message_too_long"),
   company: z.string().optional(),
 });
+
+type ErrorCode = keyof ReturnType<typeof dictionaryFor>["marketing"]["contact"]["errors"];
+const EN_ERRORS: Record<string, string> = dictionaryFor("en").marketing.contact.errors;
+
+function contactError(code: ErrorCode, status: number, extra?: Record<string, unknown>) {
+  return jsonError(fmt(EN_ERRORS[code], { email: site.supportEmail }), status, { code, ...extra });
+}
 
 function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -38,22 +44,19 @@ async function sendEmail(name: string, email: string, message: string) {
 
 export const POST = handle(async (req: Request) => {
   if (!features.db && !features.email) {
-    return jsonError(
-      `The contact form isn't set up yet. Please email us directly at ${site.supportEmail}.`,
-      503,
-      { notConfigured: true },
-    );
+    return contactError("not_configured", 503, { notConfigured: true });
   }
 
   const limit = rateLimit(`contact:${clientIp(req)}`, 5, 10 * 60_000);
   if (!limit.ok) {
-    return jsonError("You've sent a few messages already. Please try again in a few minutes.", 429, {
-      retryAfter: limit.retryAfter,
-    });
+    return contactError("rate_limited", 429, { retryAfter: limit.retryAfter });
   }
 
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return jsonError(parsed.error.issues[0]?.message ?? "Invalid request", 400);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]?.message;
+    return contactError(issue && issue in EN_ERRORS ? (issue as ErrorCode) : "invalid", 400);
+  }
   const { name, email, message, company } = parsed.data;
 
   // Honeypot filled: pretend success so bots don't retry.
@@ -80,7 +83,7 @@ export const POST = handle(async (req: Request) => {
   }
 
   if (!stored && !emailed) {
-    return jsonError(`We couldn't send your message. Please email us at ${site.supportEmail}.`, 502);
+    return contactError("send_failed", 502);
   }
   return Response.json({ ok: true });
 });

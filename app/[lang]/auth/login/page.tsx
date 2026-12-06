@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { getMessages } from "@/lib/i18n/server";
 import { AuthCard } from "@/components/auth/auth-card";
 import { AuthForm, AuthFormSkeleton } from "@/components/auth/auth-form";
 
-export const metadata: Metadata = { title: "Sign in · 0dB.studio" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getMessages("auth")).meta.login };
+}
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  const m = await getMessages("auth");
   return (
-    <AuthCard title="Welcome back">
+    <AuthCard title={m.login.title}>
       <Suspense fallback={<AuthFormSkeleton fields={2} />}>
         <AuthForm mode="login" />
       </Suspense>

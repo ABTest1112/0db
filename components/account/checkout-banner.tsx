@@ -1,4 +1,8 @@
-export function CheckoutBanner({ planName, confirmed }: { planName: string; confirmed: boolean }) {
+import { fmt } from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/server";
+
+export async function CheckoutBanner({ planName, confirmed }: { planName: string; confirmed: boolean }) {
+  const m = (await getMessages("account")).checkout;
   return (
     <div
       role="status"
@@ -10,10 +14,7 @@ export function CheckoutBanner({ planName, confirmed }: { planName: string; conf
         </svg>
       </span>
       <p>
-        <span className="font-semibold">Thanks — you&apos;re all set.</span>{" "}
-        {confirmed
-          ? `You're now on ${planName}. Enjoy!`
-          : "Your plan will update here within a few seconds, once Polar confirms the payment. Refresh if it doesn't."}
+        <span className="font-semibold">{m.thanks}</span> {confirmed ? fmt(m.confirmed, { plan: planName }) : m.pending}
       </p>
     </div>
   );

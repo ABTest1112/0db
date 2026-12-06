@@ -3,20 +3,29 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { unstable_rethrow } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
+import { features } from "@/lib/env";
+import { getMessages } from "@/lib/i18n/server";
 import type { PlanId } from "@/lib/plans";
 import { PricingPlans } from "@/components/pricing/pricing-plans";
 
-export const metadata: Metadata = {
-  title: "Pricing — 0dB.studio",
-  description: "Choose your plan. Artist and Pro plans with a 1 week trial. Cancel anytime.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const m = await getMessages("pricing");
+  return { title: m.meta.title, description: m.meta.description };
+}
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const m = await getMessages("pricing");
   return (
     <main className="mx-auto w-full max-w-5xl px-4 pb-20 pt-12 sm:px-6 sm:pt-16 lg:px-8 lg:pt-20">
-      <h1 className="text-6xl font-semibold leading-[0.9] tracking-[-0.045em] text-ink sm:text-7xl lg:text-8xl">
-        Choose your plan.
-      </h1>
+      <h1 className="text-6xl font-semibold leading-[0.9] tracking-[-0.045em] text-ink sm:text-7xl lg:text-8xl">{m.heading}</h1>
+      {features.demoBilling && (
+        <p
+          role="note"
+          className="mt-8 rounded-2xl border border-amber-300/70 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          {m.demo}
+        </p>
+      )}
       <Suspense fallback={<PricingPlans currentPlan={null} />}>
         <PricingPlansForUser />
       </Suspense>

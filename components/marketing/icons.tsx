@@ -33,9 +33,9 @@ export function StarIcon({ filled = true, ...props }: P & { filled?: boolean }) 
   );
 }
 
-export function Stars({ count, className = "" }: { count: number; className?: string }) {
+export function Stars({ count, label, className = "" }: { count: number; label?: string; className?: string }) {
   return (
-    <span className={`inline-flex gap-0.5 text-ink ${className}`} aria-label={`${count} out of 5 stars`} role="img">
+    <span className={`inline-flex gap-0.5 text-ink ${className}`} aria-label={label ?? `${count}/5`} role="img">
       {[0, 1, 2, 3, 4].map((i) => (
         <StarIcon key={i} filled={i < count} className={`size-4 ${i < count ? "" : "text-line"}`} />
       ))}

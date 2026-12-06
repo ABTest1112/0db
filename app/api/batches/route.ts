@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
 import { batchSettingsSchema, HttpError, ownedSong, requireDb, route, videoSpecSchema } from "@/lib/studio/server/common";
-import { insertVideos } from "@/lib/studio/server/batches";
+import { insertVideos, MAX_BATCH_VIDEOS } from "@/lib/studio/server/batches";
 
 export const GET = route(async () => {
   const db = requireDb();
@@ -37,7 +37,7 @@ const createSchema = z.object({
   songId: z.string().uuid(),
   name: z.string().trim().min(1).max(120),
   settings: batchSettingsSchema,
-  specs: z.array(videoSpecSchema).min(1).max(48),
+  specs: z.array(videoSpecSchema).min(1).max(MAX_BATCH_VIDEOS),
 });
 
 export const POST = route(async (req: Request) => {

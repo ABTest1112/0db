@@ -1,28 +1,77 @@
 "use client";
 
 import type { StudioEnv } from "@/lib/studio/env";
-import { api, ApiError, setExportUrl, uploadToBlob, type StudioBatch, type StudioVideo } from "@/lib/studio/repo";
-import { downloadBlob, exportFilename, exportVideo, type ExportProgress } from "@/lib/studio/engine/export";
+import { api, ApiError, uploadToBlob, type StudioBatch, type StudioVideo } from "@/lib/studio/repo";
+import {
+  downloadBlob,
+  exportFilename,
+  exportVideo,
+  ExportUnsupportedError,
+  type ExportProgress,
+  type ExportResult,
+} from "@/lib/studio/engine/export";
 
-export const GUEST_EXPORT_LIMIT = 3;
-const GUEST_KEY = "0db-guest-exports";
+// Export rules: guests can't export, the free plan has 0 exports, paid plans have a monthly quota.
+export type LockReason = "guest" | "plan" | "quota";
 
-export class GuestLimitError extends Error {
-  constructor() {
-    super(`Guests can export ${GUEST_EXPORT_LIMIT} videos. Create a free account to keep exporting.`);
+export class ExportLockedError extends Error {
+  constructor(public reason: LockReason) {
+    super(`Exports are locked (${reason})`);
   }
 }
 
-export function guestExportsUsed(): number {
+export type ExportAccess =
+  | { ok: true; remaining: number; limit: number; userId: string }
+  | { ok: false; reason: LockReason }
+  | { ok: false; reason: "error"; message: string };
+
+// Ask the server whether this account may export now. Nothing is counted yet.
+export async function checkExportAccess(videoId: string | null): Promise<ExportAccess> {
   try {
-    return Number(localStorage.getItem(GUEST_KEY) ?? 0) || 0;
-  } catch {
-    return 0;
+    const d = await api<{ remaining: number; limit: number; userId: string }>("/api/exports", {
+      method: "POST",
+      json: videoId ? { check: true, videoId } : { check: true },
+    });
+    if (d.remaining > 0) return { ok: true, remaining: d.remaining, limit: d.limit, userId: d.userId };
+    return { ok: false, reason: d.limit > 0 ? "quota" : "plan" };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      if (err.status === 401 || err.notConfigured) return { ok: false, reason: "guest" };
+      if (err.status === 403 || err.data.locked === true) return { ok: false, reason: "plan" };
+      if (err.status === 402) return { ok: false, reason: "quota" };
+      return { ok: false, reason: "error", message: err.message };
+    }
+    return { ok: false, reason: "error", message: err instanceof Error ? err.message : "Export failed." };
+  }
+}
+
+// Count one export against the monthly quota.
+export async function logExport(videoId: string | null): Promise<number> {
+  try {
+    const d = await api<{ remaining: number }>("/api/exports", { method: "POST", json: videoId ? { videoId } : {} });
+    return d.remaining;
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 402 || err.status === 403)) {
+      throw new ExportLockedError(err.status === 402 ? "quota" : "plan");
+    }
+    throw err;
+  }
+}
+
+// Store the MP4 with the account (so the Manager can post it) and remember it on the video.
+export async function saveExport(userId: string, videoId: string, blob: Blob, filename: string): Promise<string | null> {
+  try {
+    const uploaded = await uploadToBlob("exports", userId, blob, filename);
+    await api(`/api/videos/${encodeURIComponent(videoId)}`, { method: "PATCH", json: { exportUrl: uploaded.url } });
+    return uploaded.url;
+  } catch (err) {
+    console.warn("export upload failed", err);
+    return null;
   }
 }
 
 export async function fetchRemaining(env: StudioEnv): Promise<number | null> {
-  if (!env.user) return Math.max(0, GUEST_EXPORT_LIMIT - guestExportsUsed());
+  if (!env.user) return 0;
   if (!env.features.db) return null;
   try {
     const d = await api<{ usage: { remaining: number } }>("/api/exports");
@@ -32,71 +81,47 @@ export async function fetchRemaining(env: StudioEnv): Promise<number | null> {
   }
 }
 
-// Fail fast before spending time encoding.
-async function precheck(env: StudioEnv) {
-  if (env.user && env.features.db) {
-    const d = await api<{ usage: { remaining: number; limit: number } }>("/api/exports");
-    if (d.usage.remaining <= 0) {
-      throw new ApiError(`You've used all ${d.usage.limit} exports this month. Upgrade for more.`, 402, { upgrade: true });
-    }
-    return;
-  }
-  if (guestExportsUsed() >= GUEST_EXPORT_LIMIT) throw new GuestLimitError();
-}
-
-async function reserve(env: StudioEnv, batch: StudioBatch, videoId: string): Promise<number | null> {
-  if (env.user && env.features.db) {
-    const d = await api<{ remaining: number }>("/api/exports", {
-      method: "POST",
-      json: batch.local ? {} : { videoId },
-    });
-    return d.remaining;
-  }
-  const used = guestExportsUsed();
-  if (used >= GUEST_EXPORT_LIMIT) throw new GuestLimitError();
-  try {
-    localStorage.setItem(GUEST_KEY, String(used + 1));
-  } catch {}
-  return GUEST_EXPORT_LIMIT - used - 1;
-}
-
-export type ExportJob = {
-  env: StudioEnv;
+export type RunExportJob = {
   batch: StudioBatch;
   video: StudioVideo;
   index: number;
   audio: AudioBuffer | null;
   signal?: AbortSignal;
-  onProgress?: (p: ExportProgress) => void;
+  onProgress?: (p: ExportProgress | { progress: number; stage: "saving" }) => void;
 };
 
-export type ExportOutcome = { remaining: number | null; fallback: boolean; exportUrl: string | null; filename: string };
+export type ExportOutcome = { remaining: number | null; fallback: boolean; exportUrl: string | null; filename: string; result: ExportResult };
 
-// Quota check → encode → count the export → download → (signed in) upload to Blob so the Manager can post it.
-export async function runExport(job: ExportJob): Promise<ExportOutcome> {
-  await precheck(job.env);
+// Check access → encode → count → download → (account batches) upload so the Manager can post it.
+export async function runExport(job: RunExportJob): Promise<ExportOutcome> {
+  const videoId = job.batch.local ? null : job.video.id;
+  const access = await checkExportAccess(videoId);
+  if (!access.ok) {
+    if (access.reason === "error") throw new Error(access.message);
+    throw new ExportLockedError(access.reason);
+  }
   const spec = { ...job.video.spec, title: job.video.spec.title ?? job.batch.song.title };
-  const result = await exportVideo({ spec, audio: job.audio, onProgress: job.onProgress, signal: job.signal });
-  const remaining = await reserve(job.env, job.batch, job.video.id);
+  const result = await exportVideo({ spec, audioBuffer: job.audio, onProgress: job.onProgress, signal: job.signal });
+  const remaining = await logExport(videoId);
   const filename = exportFilename(job.batch.song.title, job.index + 1, result.ext);
   downloadBlob(result.blob, filename);
   let exportUrl: string | null = null;
-  if (!job.batch.local && job.env.canSave && job.env.user && result.ext === "mp4") {
-    try {
-      job.onProgress?.({ progress: 1, stage: "Saving to your account" });
-      const blob = await uploadToBlob("exports", job.env.user.id, result.blob, filename);
-      exportUrl = blob.url;
-      await setExportUrl(job.batch, job.video.id, exportUrl);
-    } catch (err) {
-      console.warn("export upload failed", err);
-    }
+  if (videoId && result.ext === "mp4") {
+    job.onProgress?.({ progress: 1, stage: "saving" });
+    exportUrl = await saveExport(access.userId, videoId, result.blob, filename);
   }
-  return { remaining, fallback: result.fallback, exportUrl, filename };
+  return { remaining, fallback: result.fallback, exportUrl, filename, result };
 }
 
-export function describeExportError(err: unknown): { message: string; upgrade?: boolean; signup?: boolean } {
-  if (err instanceof DOMException && err.name === "AbortError") return { message: "Export cancelled." };
-  if (err instanceof GuestLimitError) return { message: err.message, signup: true };
-  if (err instanceof ApiError) return { message: err.message, upgrade: err.upgrade };
-  return { message: err instanceof Error ? err.message : "Export failed." };
+export type ExportErrorInfo =
+  | { code: "cancelled" }
+  | { code: "locked"; reason: LockReason }
+  | { code: "unsupported" }
+  | { code: "failed"; message?: string };
+
+export function describeExportError(err: unknown): ExportErrorInfo {
+  if (err instanceof DOMException && err.name === "AbortError") return { code: "cancelled" };
+  if (err instanceof ExportLockedError) return { code: "locked", reason: err.reason };
+  if (err instanceof ExportUnsupportedError) return { code: "unsupported" };
+  return { code: "failed", message: err instanceof Error ? err.message : undefined };
 }

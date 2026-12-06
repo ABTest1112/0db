@@ -5,9 +5,13 @@ export const MAX_WORDS_PER_LINE = 6;
 export type TimedWord = { text: string; start: number; end: number };
 export type TimedSegment = { start: number; end: number; text: string };
 
+// Never changes case or script: Hebrew (incl. ״ ׳ geresh/gershayim), Arabic and CJK text pass through untouched.
 function clean(text: string) {
-  return text.replace(/\s+/g, " ").trim();
+  return text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/\s+/g, " ").trim();
 }
+
+const PUNCT_ONLY = /^[\p{P}\p{S}]+$/u;
+const SENTENCE_END = /[.!?…׃؟。！？]$/;
 
 export function lineFromWords(words: LyricWord[]): LyricLine {
   return {
@@ -23,7 +27,7 @@ function chunk(words: LyricWord[], out: LyricLine[]) {
   for (const w of words) {
     const prev = cur[cur.length - 1];
     const gap = prev ? w.start - prev.end : 0;
-    const sentenceEnd = prev && /[.!?]$/.test(prev.text);
+    const sentenceEnd = prev && SENTENCE_END.test(prev.text);
     if (cur.length && (cur.length >= MAX_WORDS_PER_LINE || gap > 0.6 || (sentenceEnd && cur.length >= 2))) {
       out.push(lineFromWords(cur));
       cur = [];
@@ -35,9 +39,19 @@ function chunk(words: LyricWord[], out: LyricLine[]) {
 
 // Group word timestamps into short caption lines, respecting segment boundaries when available.
 export function groupWords(words: TimedWord[], segments: TimedSegment[] = []): LyricLine[] {
-  const ws: LyricWord[] = words
-    .map((w) => ({ text: clean(w.text), start: Math.max(0, w.start), end: Math.max(w.start, w.end) }))
-    .filter((w) => w.text.length > 0);
+  const ws: LyricWord[] = [];
+  for (const w of words) {
+    const text = clean(w.text);
+    if (!text) continue;
+    const prev = ws[ws.length - 1];
+    // Stray punctuation tokens (",", "״", "-") belong to the word before them.
+    if (prev && PUNCT_ONLY.test(text) && w.start - prev.end < 0.4) {
+      prev.text += text;
+      prev.end = Math.max(prev.end, w.end);
+      continue;
+    }
+    ws.push({ text, start: Math.max(0, w.start), end: Math.max(w.start, w.end) });
+  }
   const lines: LyricLine[] = [];
   if (!ws.length) {
     for (const s of segments) {
