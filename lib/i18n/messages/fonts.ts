@@ -259,4 +259,5 @@ const he: Messages<typeof en> = {
   },
 };
 
-export default { en, he };
+const fonts = { en, he };
+export default fonts;

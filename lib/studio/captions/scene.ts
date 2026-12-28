@@ -25,6 +25,8 @@ export type SceneInput = {
 const LEAD = 0.06;
 const HOLD = 0.7;
 const FADE = 0.12;
+// Arabic letters join; any tracking would break them apart.
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
 
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const clamp01 = (x: number) => clamp(x, 0, 1);
@@ -140,7 +142,8 @@ function wordFx(s: SceneInput, it: Item, idx: number, lineAge: number): Fx {
       break;
     case "glow-build": {
       fx.alpha = clamp01(age / 0.2);
-      fx.glow = (1 - easeOut(age / 0.7)) * 0.7;
+      // The glow swells as the word lands and stays lit.
+      fx.glow = 0.12 + 0.5 * easeOut(age / 0.8);
       fx.sx = fx.sy = 0.94 + 0.06 * easeOut(age / 0.3);
       break;
     }
@@ -248,7 +251,7 @@ export function drawScene(ctx: Ctx2D, s: SceneInput) {
     // Hebrew has no italic tradition; keep it upright.
     const { font, wide } = fontString(st.face, st.weight, st.italic && !heb, size, heb);
     requestFace(st.face, st.weight, st.italic && !heb, heb);
-    let spacingEm = heb ? clamp(st.letterSpacing, -0.05, 0.12) : st.letterSpacing;
+    let spacingEm = heb ? (ARABIC.test(text) ? 0 : clamp(st.letterSpacing, -0.05, 0.12)) : st.letterSpacing;
     if (effect === "spaced" && !heb) spacingEm += 0.55 * (1 - easeOut(lineAge / 0.9));
     const run: TextRun = { text, rtl: heb, spacing: spacingEm * size };
     ctx.font = font;

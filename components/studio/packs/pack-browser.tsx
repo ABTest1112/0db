@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { fmt } from "@/lib/i18n/config";
 import { useMessages } from "@/lib/i18n/client";
 import { MAX_PACKS, SCENE_PACKS } from "@/lib/studio/packs";
-import { fetchPackCatalog, listOwnSets, type OwnSet, type PackCatalogEntry } from "@/lib/studio/packs/client";
+import { fetchPackCatalog, invalidateOwnSets, listOwnSets, type OwnSet, type PackCatalogEntry } from "@/lib/studio/packs/client";
 import { getClientEnv } from "@/lib/studio/repo";
 import type { PackCategory } from "@/lib/studio/types";
 import { cx } from "../ui";
+import { MakePackDialog } from "./make-pack";
 import { PackTile, type TilePreview } from "./pack-tile";
 
 // ---- favourites (localStorage) ----
@@ -55,6 +56,9 @@ export function PackBrowser({ selected, max = MAX_PACKS, onToggle, onBack, remot
   const t = m.packs;
   const [catalog, setCatalog] = useState<PackCatalogEntry[] | null>(null);
   const [sets, setSets] = useState<OwnSet[] | null>(null);
+  const [isRemote, setIsRemote] = useState(!!remote);
+  const [setsVersion, setSetsVersion] = useState(0);
+  const [making, setMaking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const favRaw = useSyncExternalStore(subscribeFavs, readFavs, () => "[]");
   const favs = useMemo(() => {
@@ -76,13 +80,16 @@ export function PackBrowser({ selected, max = MAX_PACKS, onToggle, onBack, remot
   useEffect(() => {
     let alive = true;
     (remote !== undefined ? Promise.resolve(remote) : getClientEnv().then((e) => e.canSave, () => false))
-      .then((r) => listOwnSets(r))
+      .then((r) => {
+        if (alive) setIsRemote(r);
+        return listOwnSets(r);
+      })
       .then((list) => alive && setSets(list))
       .catch(() => alive && setSets([]));
     return () => {
       alive = false;
     };
-  }, [remote]);
+  }, [remote, setsVersion]);
 
   const packs: PackCatalogEntry[] = catalog ?? SCENE_PACKS.map((p) => ({ ...p, preview: null }));
   const full = selected.length >= max;
@@ -166,29 +173,47 @@ export function PackBrowser({ selected, max = MAX_PACKS, onToggle, onBack, remot
         {section("curated", t.curated, true)}
         {section("stock", t.stock)}
         <section className="mt-7">
-          <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">{t.yours}</h3>
-          {sets?.length ? (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              {sets.map((s) => (
-                <PackTile
-                  key={s.id}
-                  name={s.name}
-                  count={s.clips.length}
-                  preview={s.clips[0] ? { kind: "clip", clip: s.clips[0] } : null}
-                  selected={selected.includes(s.id)}
-                  blocked={full && !selected.includes(s.id)}
-                  onToggle={() => toggle(s.id)}
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="rounded-2xl border border-dashed border-line/70 px-4 py-5 text-sm leading-relaxed text-muted">
-              {sets === null ? "…" : t.yoursEmpty}
-            </p>
-          )}
+          <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">{t.scenepacks}</h3>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => setMaking(true)}
+              className="group flex aspect-[3/4] flex-col items-center justify-center gap-3 rounded-[18px] border-2 border-dashed border-line/80 bg-card-2/60 p-4 text-center transition hover:-translate-y-0.5 hover:border-ink hover:bg-card-3"
+            >
+              <span className="inline-flex size-11 items-center justify-center rounded-full bg-ink text-white transition group-hover:scale-105">
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </span>
+              <span className="text-sm font-semibold leading-tight tracking-[-0.01em] text-ink">{t.makeOwn}</span>
+              <span className="text-[11px] leading-snug text-muted">{t.makeOwnBody}</span>
+            </button>
+            {sets?.map((s) => (
+              <PackTile
+                key={s.id}
+                name={s.name}
+                count={s.clips.length}
+                preview={s.clips[0] ? { kind: "clip", clip: s.clips[0] } : null}
+                selected={selected.includes(s.id)}
+                blocked={full && !selected.includes(s.id)}
+                onToggle={() => toggle(s.id)}
+              />
+            ))}
+          </div>
         </section>
       </div>
       <p className="mt-6 text-[11px] text-muted">{t.credit}</p>
+      <MakePackDialog
+        open={making}
+        onClose={() => setMaking(false)}
+        remote={isRemote}
+        onCreated={(id) => {
+          setMaking(false);
+          invalidateOwnSets();
+          setSetsVersion((v) => v + 1);
+          if (!selected.includes(id) && !full) onToggle(id);
+        }}
+      />
     </div>
   );
 }

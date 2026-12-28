@@ -2,9 +2,24 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { useLocale, useMessages } from "@/lib/i18n/client";
+import { fmt } from "@/lib/i18n/config";
+import type { Dictionary } from "@/lib/i18n/messages";
+import { formatSlot } from "@/lib/manager/time";
 import type { AccountSummary } from "@/lib/manager/types";
 import { GearIcon, TikTokIcon } from "./icons";
-import { Avatar, StatusPill, apiFetch, btn, cx, eyebrow } from "./ui";
+import { Arrow, Avatar, StatusPill, btn, cx, eyebrow, useApi } from "./ui";
+
+export function pillLabel(pill: AccountSummary["pill"], t: Dictionary["manager"]["accounts"]["pill"]): string {
+  switch (pill.kind) {
+    case "drafts":
+      return pill.count === 1 ? t.draftsOne : fmt(t.draftsMany, { n: pill.count });
+    case "failed":
+      return fmt(t.failed, { n: pill.count });
+    default:
+      return t[pill.kind];
+  }
+}
 
 export function connectUrl(reconnectId?: string) {
   const params = new URLSearchParams();
@@ -32,16 +47,17 @@ export function AccountPanel({
   onChanged: () => void;
   notify: (title: string, body?: string, tone?: "success" | "error") => void;
 }) {
+  const m = useMessages("manager");
+  const t = m.accounts;
+  const locale = useLocale();
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const atLimit = limit.used >= limit.limit;
 
   return (
     <section className="rounded-3xl border border-line/40 bg-card p-5 shadow-sm">
       <div className="flex items-center justify-between">
-        <p className={eyebrow}>TikTok accounts</p>
-        <span className="text-xs text-muted">
-          {limit.used}/{limit.limit} used
-        </span>
+        <p className={eyebrow}>{t.title}</p>
+        <span className="text-xs text-muted">{fmt(t.used, { used: limit.used, limit: limit.limit })}</span>
       </div>
 
       <ul className="mt-4 space-y-2">
@@ -56,40 +72,39 @@ export function AccountPanel({
               <button
                 type="button"
                 onClick={() => onSelect(a.id)}
-                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                className="flex min-w-0 flex-1 items-center gap-3 text-start"
                 aria-pressed={selectedId === a.id}
               >
                 <Avatar url={a.avatarUrl} name={a.displayName || a.username} />
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-ink">@{a.username}</span>
-                    <StatusPill kind={a.pill.kind} label={a.pill.label} />
+                    <span dir="ltr" className="truncate text-sm font-semibold text-ink">
+                      @{a.username}
+                    </span>
+                    <StatusPill kind={a.pill.kind} label={pillLabel(a.pill, t.pill)} />
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-muted">
                     {a.needsReconnect
-                      ? "Access expired"
-                      : a.nextPostLabel
-                        ? `Next post ${a.nextPostLabel}`
-                        : `Daily at ${a.postTime}`}
+                      ? t.accessExpired
+                      : a.nextPost
+                        ? fmt(t.nextPost, { slot: formatSlot(a.nextPost, locale, m.slot) })
+                        : fmt(t.dailyAt, { time: a.postTime })}
                   </span>
                 </span>
               </button>
               {a.needsReconnect && !disabled ? (
-                <a
-                  href={`/api/tiktok/connect?reconnect=${a.id}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    window.location.assign(connectUrl(a.id));
-                  }}
+                <button
+                  type="button"
+                  onClick={() => window.location.assign(connectUrl(a.id))}
                   className="rounded-full bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700"
                 >
-                  Reconnect
-                </a>
+                  {t.reconnect}
+                </button>
               ) : null}
               <button
                 type="button"
                 className={cx(btn.ghost, "px-2")}
-                aria-label={`Settings for @${a.username}`}
+                aria-label={fmt(t.settingsFor, { username: a.username })}
                 aria-expanded={settingsFor === a.id}
                 disabled={disabled}
                 onClick={() => setSettingsFor(settingsFor === a.id ? null : a.id)}
@@ -113,7 +128,7 @@ export function AccountPanel({
         ))}
         {!accounts.length && (
           <li className="rounded-2xl border border-dashed border-line/60 p-5 text-center text-sm text-muted">
-            Connect a TikTok account to start sending one video a day to its inbox.
+            {t.empty}
           </li>
         )}
       </ul>
@@ -121,27 +136,25 @@ export function AccountPanel({
       <div className="mt-4">
         {atLimit && !disabled ? (
           <div className="flex items-center justify-between gap-3 rounded-2xl bg-card-3 px-4 py-3">
-            <p className="text-xs text-muted">Account limit reached on your plan.</p>
+            <p className="text-xs text-muted">{t.limitReached}</p>
             <Link href="/pricing" className="text-xs font-medium text-link hover:underline">
-              Upgrade →
+              {t.upgrade} <Arrow />
             </Link>
           </div>
         ) : (
-          <a
-            href="/api/tiktok/connect"
-            aria-disabled={disabled}
-            onClick={(e) => {
-              e.preventDefault();
-              if (!disabled) window.location.assign(connectUrl());
-            }}
-            className={cx(btn.secondary, "w-full", disabled && "pointer-events-none opacity-50")}
+          // A button, not a link: /api/tiktok/connect is an API route that redirects to TikTok.
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => window.location.assign(connectUrl())}
+            className={cx(btn.secondary, "w-full")}
           >
             <TikTokIcon />
-            Connect TikTok account
-            <span className="text-xs font-normal text-muted">
+            {t.connect}
+            <span dir="ltr" className="text-xs font-normal text-muted">
               {limit.used}/{limit.limit}
             </span>
-          </a>
+          </button>
         )}
       </div>
     </section>
@@ -159,6 +172,8 @@ function AccountSettings({
   onSaved: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
+  const t = useMessages("manager").settings;
+  const apiFetch = useApi();
   const browserTz = useMemo(() => {
     try {
       return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -189,24 +204,26 @@ function AccountSettings({
     });
     setBusy(false);
     if (!res.ok) return onError(res.error);
-    onSaved(active ? `@${account.username} posts daily at ${postTime}` : `@${account.username} is paused`);
+    const vars = { username: account.username, time: postTime };
+    onSaved(fmt(active ? t.savedActive : t.savedPaused, vars));
   }
 
   async function disconnect() {
-    if (!window.confirm(`Disconnect @${account.username}? Its scheduled posts will be removed.`)) return;
+    if (!window.confirm(fmt(t.confirmDisconnect, { username: account.username }))) return;
     setBusy(true);
     const res = await apiFetch(`/api/tiktok/accounts/${account.id}`, { method: "DELETE" });
     setBusy(false);
     if (!res.ok) return onError(res.error);
-    onSaved(`@${account.username} disconnected`);
+    onSaved(fmt(t.disconnected, { username: account.username }));
   }
 
   return (
-    <div className="absolute right-0 top-full z-30 mt-2 w-full min-w-[280px] rounded-2xl border border-line/40 bg-card p-4 shadow-xl sm:w-80">
-      <p className={eyebrow}>Settings · @{account.username}</p>
+    <div className="absolute end-0 top-full z-30 mt-2 w-full min-w-[280px] rounded-2xl border border-line/40 bg-card p-4 shadow-xl sm:w-80">
+      <p className={eyebrow}>{fmt(t.title, { username: account.username })}</p>
       <label className="mt-3 block text-xs font-medium text-ink-2">
-        Post time
+        {t.postTime}
         <input
+          dir="ltr"
           type="time"
           step={60}
           value={postTime}
@@ -215,7 +232,7 @@ function AccountSettings({
         />
       </label>
       <label className="mt-3 block text-xs font-medium text-ink-2">
-        Timezone
+        {t.timezone}
         <select
           value={timezone}
           onChange={(e) => setTimezone(e.target.value)}
@@ -224,15 +241,15 @@ function AccountSettings({
           {zones.map((z) => (
             <option key={z} value={z}>
               {z.replace(/_/g, " ")}
-              {z === browserTz ? " (this device)" : ""}
+              {z === browserTz ? t.thisDevice : ""}
             </option>
           ))}
         </select>
       </label>
       <label className="mt-3 flex items-center justify-between gap-3 text-sm text-ink">
         <span>
-          <span className="font-medium">Send daily</span>
-          <span className="block text-xs text-muted">Pause to stop sending without losing the schedule.</span>
+          <span className="font-medium">{t.sendDaily}</span>
+          <span className="block text-xs text-muted">{t.pauseHint}</span>
         </span>
         <button
           type="button"
@@ -244,21 +261,21 @@ function AccountSettings({
           <span
             className={cx(
               "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all",
-              active ? "left-[22px]" : "left-0.5",
+              active ? "start-[22px]" : "start-0.5",
             )}
           />
         </button>
       </label>
       <div className="mt-4 flex items-center justify-between gap-2">
         <button type="button" onClick={disconnect} disabled={busy} className={btn.danger}>
-          Disconnect
+          {t.disconnect}
         </button>
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className={btn.ghost}>
-            Cancel
+            {t.cancel}
           </button>
           <button type="button" onClick={save} disabled={busy || !/^\d{2}:\d{2}$/.test(postTime)} className={btn.primary}>
-            Save
+            {t.save}
           </button>
         </div>
       </div>

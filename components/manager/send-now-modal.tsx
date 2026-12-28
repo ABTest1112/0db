@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useMessages } from "@/lib/i18n/client";
 import type { AccountSummary, LibraryBatch, LibraryVideo } from "@/lib/manager/types";
 import { SendIcon, SpinnerIcon } from "./icons";
 import { Modal, btn, eyebrow } from "./ui";
@@ -21,6 +22,7 @@ export function SendNowModal({
   defaultAccountId: string | null;
   onSend: (accountId: string, videoId: string) => Promise<boolean>;
 }) {
+  const t = useMessages("manager").sendNow;
   const usable = accounts.filter((a) => !a.needsReconnect);
   const [accountId, setAccountId] = useState<string>(
     usable.find((a) => a.id === defaultAccountId)?.id ?? usable[0]?.id ?? "",
@@ -43,22 +45,22 @@ export function SendNowModal({
     <Modal
       open={open}
       onClose={busy ? () => {} : onClose}
-      eyebrowText="Send one now"
-      title="Send a video to a TikTok inbox"
+      eyebrowText={t.eyebrow}
+      title={t.title}
       wide
       footer={
         <>
-          {busy && <span className="mr-auto text-xs text-muted">Uploading to TikTok. This can take a moment…</span>}
+          {busy && <span className="me-auto text-xs text-muted">{t.uploading}</span>}
           <button type="button" className={btn.ghost} onClick={onClose} disabled={busy}>
-            Cancel
+            {t.cancel}
           </button>
           <button type="button" className={btn.primary} onClick={send} disabled={busy || !accountId || !videoId}>
-            {busy ? <SpinnerIcon /> : <SendIcon />} Send now
+            {busy ? <SpinnerIcon /> : <SendIcon className="rtl:-scale-x-100" />} {t.send}
           </button>
         </>
       }
     >
-      <p className={eyebrow}>Account</p>
+      <p className={eyebrow}>{t.account}</p>
       <select
         value={accountId}
         onChange={(e) => setAccountId(e.target.value)}
@@ -70,13 +72,11 @@ export function SendNowModal({
           </option>
         ))}
       </select>
-      <p className={`${eyebrow} mt-5`}>Video</p>
+      <p className={`${eyebrow} mt-5`}>{t.video}</p>
       <div className="mt-2">
         <VideoPicker videos={library.videos} batches={library.batches} selectedId={videoId} onSelect={setVideoId} />
       </div>
-      <p className="mt-4 text-xs text-muted">
-        It arrives as a draft in the account&apos;s TikTok inbox. Open TikTok and press Post when you&apos;re ready.
-      </p>
+      <p className="mt-4 text-xs text-muted">{t.note}</p>
     </Modal>
   );
 }

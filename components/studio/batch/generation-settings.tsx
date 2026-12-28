@@ -7,7 +7,6 @@ import {
   type BatchSettings,
   type CaptionStyleDef,
   type ClipSource,
-  type FootageSource,
   type FrameFormat,
   type GenerationSettings,
   type Grade,

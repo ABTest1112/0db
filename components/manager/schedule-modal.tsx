@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useLocale, useMessages } from "@/lib/i18n/client";
+import { fmt } from "@/lib/i18n/config";
+import { formatSlot } from "@/lib/manager/time";
 import type { AccountSummary, LibraryBatch, SchedulePreview } from "@/lib/manager/types";
 import { ShuffleIcon, SpinnerIcon } from "./icons";
-import { Avatar, Modal, apiFetch, btn, cx, eyebrow } from "./ui";
+import { Arrow, Avatar, Modal, btn, cx, eyebrow, useApi } from "./ui";
 import { VideoPoster } from "./video-poster";
 
 const DAYS = 7;
@@ -26,6 +29,10 @@ export function ScheduleModal({
   onDone: (created: number) => void;
   notify: (title: string, body?: string, tone?: "success" | "error") => void;
 }) {
+  const m = useMessages("manager");
+  const t = m.schedule;
+  const locale = useLocale();
+  const apiFetch = useApi();
   const [selected, setSelected] = useState<string[]>(defaultAccountId ? [defaultAccountId] : []);
   const [batchId, setBatchId] = useState<string | null>(batches.find((b) => b.exported > 0)?.id ?? null);
   const [previews, setPreviews] = useState<SchedulePreview[] | null>(null);
@@ -85,7 +92,7 @@ export function ScheduleModal({
     setBusy(null);
     setPreviews(null);
     if (!created) {
-      notify("Nothing to schedule", "Every exported video in this batch is already scheduled.", "error");
+      notify(t.nothingTitle, t.nothingBody, "error");
       return;
     }
     onDone(created);
@@ -97,17 +104,17 @@ export function ScheduleModal({
     <Modal
       open={open}
       onClose={onClose}
-      eyebrowText="Schedule a week"
-      title="Pick a week of videos at once"
+      eyebrowText={t.eyebrow}
+      title={t.title}
       wide
       footer={
         previews ? (
           <>
             <button type="button" className={btn.ghost} onClick={() => setPreviews(null)} disabled={!!busy}>
-              Back
+              {t.back}
             </button>
             <button type="button" className={btn.secondary} onClick={() => preview(true)} disabled={!!busy}>
-              <ShuffleIcon /> Shuffle
+              <ShuffleIcon /> {t.shuffle}
             </button>
             <button
               type="button"
@@ -115,13 +122,13 @@ export function ScheduleModal({
               onClick={confirm}
               disabled={!!busy || previews.every((p) => !p.items.length)}
             >
-              {busy === "confirm" && <SpinnerIcon />} Confirm schedule
+              {busy === "confirm" && <SpinnerIcon />} {t.confirm}
             </button>
           </>
         ) : (
           <>
             <button type="button" className={btn.ghost} onClick={onClose}>
-              Cancel
+              {t.cancel}
             </button>
             <button
               type="button"
@@ -129,7 +136,7 @@ export function ScheduleModal({
               onClick={() => preview(false)}
               disabled={!!busy || !batchId || !selected.length}
             >
-              {busy === "preview" && <SpinnerIcon />} Preview week
+              {busy === "preview" && <SpinnerIcon />} {t.preview}
             </button>
           </>
         )
@@ -140,7 +147,7 @@ export function ScheduleModal({
       {!previews ? (
         <div className="grid gap-6 md:grid-cols-[1fr_1.3fr]">
           <div>
-            <p className={eyebrow}>1 · Accounts</p>
+            <p className={eyebrow}>{t.accounts}</p>
             <ul className="mt-3 space-y-2">
               {usable.map((a) => (
                 <li key={a.id}>
@@ -158,20 +165,22 @@ export function ScheduleModal({
                     />
                     <Avatar url={a.avatarUrl} name={a.displayName || a.username} size={32} />
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold text-ink">@{a.username}</span>
+                      <span dir="ltr" className="block truncate text-start text-sm font-semibold text-ink">
+                        @{a.username}
+                      </span>
                       <span className="block text-xs text-muted">
-                        Daily at {a.postTime} · {a.timezone.replace(/_/g, " ")}
+                        {fmt(t.dailyAt, { time: a.postTime, tz: a.timezone.replace(/_/g, " ") })}
                       </span>
                     </span>
                   </label>
                 </li>
               ))}
-              {!usable.length && <li className="text-sm text-muted">Connect a TikTok account first.</li>}
+              {!usable.length && <li className="text-sm text-muted">{t.connectFirst}</li>}
             </ul>
           </div>
           <div>
-            <p className={eyebrow}>2 · Batch</p>
-            <ul className="mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
+            <p className={eyebrow}>{t.batch}</p>
+            <ul className="mt-3 max-h-80 space-y-2 overflow-y-auto pe-1">
               {batches.map((b) => (
                 <li key={b.id}>
                   {b.exported > 0 ? (
@@ -196,7 +205,9 @@ export function ScheduleModal({
                         <span className="block truncate text-xs text-muted">{b.songTitle}</span>
                       </span>
                       <span className="shrink-0 text-xs text-muted">
-                        {b.exported} exported{b.total > b.exported ? ` / ${b.total}` : ""}
+                        {b.total > b.exported
+                          ? fmt(t.exportedOf, { n: b.exported, total: b.total })
+                          : fmt(t.exported, { n: b.exported })}
                       </span>
                     </label>
                   ) : (
@@ -204,11 +215,11 @@ export function ScheduleModal({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold text-ink">{b.name}</span>
                         <span className="block truncate text-xs text-muted">
-                          {b.songTitle} · {b.total} videos, none exported
+                          {fmt(t.noneExported, { song: b.songTitle, total: b.total })}
                         </span>
                       </span>
                       <Link href={`/batch/${b.id}`} className="shrink-0 text-xs font-medium text-link hover:underline">
-                        Export first →
+                        {t.exportFirst} <Arrow />
                       </Link>
                     </div>
                   )}
@@ -216,16 +227,14 @@ export function ScheduleModal({
               ))}
               {!batches.length && (
                 <li className="rounded-2xl border border-dashed border-line/60 p-5 text-center text-sm text-muted">
-                  No batches yet.{" "}
+                  {t.noBatches}{" "}
                   <Link href="/studio" className="font-medium text-link hover:underline">
-                    Make one in the studio
+                    {t.makeOne}
                   </Link>
                 </li>
               )}
             </ul>
-            <p className="mt-3 text-xs text-muted">
-              Manager fills the next {DAYS} free days with distinct exported videos the account hasn&apos;t been sent.
-            </p>
+            <p className="mt-3 text-xs text-muted">{fmt(t.fillNote, { days: DAYS })}</p>
           </div>
         </div>
       ) : (
@@ -236,28 +245,30 @@ export function ScheduleModal({
               <div key={p.accountId}>
                 <div className="flex items-center gap-2">
                   <Avatar url={account?.avatarUrl ?? null} name={account?.username ?? "?"} size={24} />
-                  <p className="text-sm font-semibold text-ink">@{account?.username}</p>
-                  <span className="text-xs text-muted">
-                    {p.items.length}/{p.requested} days
-                  </span>
+                  <p dir="ltr" className="text-sm font-semibold text-ink">
+                    @{account?.username}
+                  </p>
+                  <span className="text-xs text-muted">{fmt(t.days, { n: p.items.length, total: p.requested })}</span>
                 </div>
                 {p.items.length ? (
                   <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-7">
                     {p.items.map((item) => (
                       <div key={item.date}>
-                        <p className="mb-1 truncate text-[11px] font-medium text-ink-2">{item.label}</p>
+                        <p className="mb-1 truncate text-[11px] font-medium text-ink-2">
+                          {formatSlot(item.slot, locale, m.slot)}
+                        </p>
                         <VideoPoster video={item.video} />
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-2 text-sm text-muted">No unscheduled exported videos left in this batch for this account.</p>
+                  <p className="mt-2 text-sm text-muted">{t.noneLeft}</p>
                 )}
                 {p.items.length > 0 && p.items.length < p.requested && batch && (
                   <p className="mt-2 text-xs text-muted">
-                    Only {p.items.length} exported video{p.items.length === 1 ? "" : "s"} left.{" "}
+                    {p.items.length === 1 ? t.onlyLeftOne : fmt(t.onlyLeftMany, { n: p.items.length })}{" "}
                     <Link href={`/batch/${batch.id}`} className="font-medium text-link hover:underline">
-                      Export more →
+                      {t.exportMore} <Arrow />
                     </Link>
                   </p>
                 )}

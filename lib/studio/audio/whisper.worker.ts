@@ -24,11 +24,18 @@ async function load(model: ModelKey) {
   };
   const adapter = "gpu" in navigator ? await (navigator as Navigator & { gpu: Gpu }).gpu.requestAdapter().catch(() => null) : null;
   const encoder = adapter?.features.has("shader-f16") && model === "small" ? "fp16" : "fp32";
-  return (await pipeline("automatic-speech-recognition", MODELS[model], {
-    device: adapter ? "webgpu" : "wasm",
-    dtype: adapter ? { encoder_model: encoder, decoder_model_merged: "q4" } : "q8",
-    progress_callback: progress,
-  })) as AutomaticSpeechRecognitionPipeline;
+  const wasm = () =>
+    pipeline("automatic-speech-recognition", MODELS[model], { device: "wasm", dtype: "q8", progress_callback: progress }) as Promise<AutomaticSpeechRecognitionPipeline>;
+  if (!adapter) return wasm();
+  try {
+    return (await pipeline("automatic-speech-recognition", MODELS[model], {
+      device: "webgpu",
+      dtype: { encoder_model: encoder, decoder_model_merged: "q4" },
+      progress_callback: progress,
+    })) as AutomaticSpeechRecognitionPipeline;
+  } catch {
+    return wasm();
+  }
 }
 
 function get(model: ModelKey) {

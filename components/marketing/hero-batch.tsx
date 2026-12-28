@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BrowserWindow } from "@/components/marketing/browser-window";
 import { FakeVideo, makeBatch, useBeat } from "@/components/marketing/fake-video";
 import { RefreshIcon } from "@/components/marketing/icons";
+import { useMessages } from "@/lib/i18n/client";
 
 function useRegenerate(initialSeed: number) {
   const [seed, setSeed] = useState(initialSeed);
@@ -23,12 +24,13 @@ function useRegenerate(initialSeed: number) {
 }
 
 function RegenerateButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {
+  const m = useMessages("setup").heroBatch;
   return (
     <button
       type="button"
       onClick={onClick}
       aria-busy={busy}
-      className="relative inline-flex items-center gap-1.5 rounded-full border border-line/50 bg-card px-3.5 py-1.5 text-xs font-medium text-ink shadow-sm transition hover:bg-card-3 active:scale-[0.97]"
+      className="relative inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-white shadow-sm transition hover:bg-black active:scale-[0.97] rtl:tracking-normal"
     >
       {busy && (
         <span
@@ -37,12 +39,13 @@ function RegenerateButton({ busy, onClick }: { busy: boolean; onClick: () => voi
         />
       )}
       <RefreshIcon className={`size-3.5 ${busy ? "mk-spin" : ""}`} />
-      Regenerate
+      {m.regenerate}
     </button>
   );
 }
 
 export function HeroBatchWindow() {
+  const m = useMessages("setup").heroBatch;
   const ref = useRef<HTMLDivElement>(null);
   const beat = useBeat(ref, 500);
   const { seed, busy, regenerate } = useRegenerate(7);
@@ -54,15 +57,18 @@ export function HeroBatchWindow() {
         <div className="p-4">
           <div className="mb-3.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm font-semibold tracking-tight text-ink">Example batch</p>
-              <p className="text-[11px] text-muted">8 versions · Chorus · 0:15</p>
+              <p className="text-sm font-semibold tracking-tight text-ink">{m.title}</p>
+              <p className="text-[11px] text-muted">{m.meta}</p>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3">
+              <span className="hidden text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-2 xl:inline rtl:tracking-normal">
+                {m.editLyrics}
+              </span>
               <RegenerateButton busy={busy} onClick={regenerate} />
-              <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Export</span>
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted rtl:tracking-normal">{m.export}</span>
             </div>
           </div>
-          <div className="grid grid-cols-4 gap-2" aria-label="Example batch of captioned videos" role="img">
+          <div className="grid grid-cols-4 gap-2" aria-label={m.aria} role="img">
             {tiles.map((t) => (
               <FakeVideo key={t.id} spec={t} beat={beat} shimmer={busy} className="transition-transform duration-300 hover:scale-[1.03]" />
             ))}
@@ -74,6 +80,7 @@ export function HeroBatchWindow() {
 }
 
 export function HeroBatchStrip() {
+  const m = useMessages("setup").heroBatch;
   const ref = useRef<HTMLDivElement>(null);
   const beat = useBeat(ref, 500);
   const { seed, busy, regenerate } = useRegenerate(11);
@@ -82,12 +89,12 @@ export function HeroBatchStrip() {
   return (
     <div ref={ref}>
       <div className="mb-3 flex items-center justify-between">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Example batch</p>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted rtl:tracking-normal">{m.title}</p>
         <RegenerateButton busy={busy} onClick={regenerate} />
       </div>
       <div
         className="-mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:-mx-6 sm:px-6"
-        aria-label="Example batch of captioned videos"
+        aria-label={m.aria}
         role="img"
       >
         {tiles.map((t) => (

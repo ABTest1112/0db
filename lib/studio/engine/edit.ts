@@ -178,7 +178,7 @@ function withLine(spec: VideoSpec, li: number, line: LyricLine | null): VideoSpe
   const lyrics = spec.lyrics.slice();
   if (line && line.words.length) lyrics[li] = line;
   else lyrics.splice(li, 1);
-  return { ...spec, lyrics };
+  return { ...spec, lyrics, rtl: lyrics.some((l) => RTL.test(l.text)) };
 }
 
 export function updateWord(spec: VideoSpec, li: number, wi: number, patch: { text?: string; start?: number; end?: number }): VideoSpec {

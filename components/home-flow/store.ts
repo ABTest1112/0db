@@ -4,8 +4,10 @@ import { useEffect, useSyncExternalStore } from "react";
 
 // Hands a dropped song from any drop zone on the home page to the inline setup flow in the hero.
 export type FlowStart = { kind: "file"; file: File } | { kind: "local"; songId: string };
+export type OpenFlow = FlowStart & { id: number };
 
-let current: FlowStart | null = null;
+let current: OpenFlow | null = null;
+let seq = 0;
 let hosts = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
@@ -22,7 +24,7 @@ export function hasFlowHost() {
 }
 
 export function openFlow(start: FlowStart) {
-  current = start;
+  current = { ...start, id: ++seq };
   emit();
 }
 
@@ -31,7 +33,7 @@ export function closeFlow() {
   emit();
 }
 
-export function useFlowStart(): FlowStart | null {
+export function useFlowStart(): OpenFlow | null {
   return useSyncExternalStore(
     subscribe,
     () => current,

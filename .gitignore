@@ -37,6 +37,10 @@ yarn-error.log*
 # local embedded database + uploads
 /.data
 
+# reference-site research (contains a login session)
+/.research
+/.playwright-cli
+
 # vercel
 .vercel
 

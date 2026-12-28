@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMessages } from "@/lib/i18n/client";
 import { fmt } from "@/lib/i18n/config";
 import { cx } from "../ui";
@@ -21,7 +21,7 @@ export function PresetsRow({
   onApply: (data: PresetData) => void;
 }) {
   const m = useMessages("batch").settings.presets;
-  const store = useRef(presetStore(remote)).current;
+  const store = useMemo(() => presetStore(remote), [remote]);
   const [list, setList] = useState<SavedPreset[]>([]);
   const [menu, setMenu] = useState(false);
   const [naming, setNaming] = useState(false);

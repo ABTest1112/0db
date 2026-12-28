@@ -521,4 +521,5 @@ const he: Messages<typeof en> = {
   },
 };
 
-export default { en, he };
+const messages = { en, he };
+export default messages;

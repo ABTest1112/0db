@@ -6,9 +6,7 @@ const PROTECTED = ["/manager", "/account", "/fonts", "/dashboard", "/projects", 
 
 function pickLocale(request: NextRequest): Locale {
   const cookie = request.cookies.get(LOCALE_COOKIE)?.value;
-  if (hasLocale(cookie)) return cookie;
-  const accept = request.headers.get("accept-language") ?? "";
-  return /(^|,)\s*(he|iw)\b/i.test(accept) ? "he" : defaultLocale;
+  return hasLocale(cookie) ? cookie : defaultLocale;
 }
 
 async function signedIn(request: NextRequest) {

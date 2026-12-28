@@ -1,41 +1,46 @@
 import Link from "next/link";
+import { getMessages } from "@/lib/i18n/server";
 
-const eyebrow = "text-[11px] font-semibold uppercase tracking-[0.14em] text-muted";
+const eyebrow = "text-[11px] font-semibold uppercase tracking-[0.14em] text-muted rtl:text-xs rtl:tracking-normal";
 
-export function SetupCard({ redirectUri, dbReady }: { redirectUri: string; dbReady: boolean }) {
+export async function SetupCard({ redirectUri, dbReady }: { redirectUri: string; dbReady: boolean }) {
+  const t = (await getMessages("manager")).setup;
   return (
     <section className="rounded-3xl border border-amber-200 bg-card p-6 shadow-sm">
-      <p className={eyebrow}>Setup needed</p>
-      <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">Connect the TikTok app to turn Manager on</h2>
-      <p className="mt-2 max-w-2xl text-sm text-muted">
-        Manager uses TikTok Login Kit and the Content Posting API (Upload). Until these are configured the page below is a
-        preview.
-      </p>
+      <p className={eyebrow}>{t.eyebrow}</p>
+      <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink rtl:tracking-normal">{t.title}</h2>
+      <p className="mt-2 max-w-2xl text-sm text-muted">{t.body}</p>
       <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
         <div className="rounded-2xl bg-card-3 p-4">
-          <dt className={eyebrow}>Environment variables</dt>
-          <dd className="mt-2 space-y-1 font-mono text-xs text-ink">
+          <dt className={eyebrow}>{t.env}</dt>
+          <dd dir="ltr" className="mt-2 space-y-1 text-start font-mono text-xs text-ink rtl:text-end">
             {!dbReady && <p>DATABASE_URL</p>}
             <p>TIKTOK_CLIENT_KEY</p>
             <p>TIKTOK_CLIENT_SECRET</p>
-            <p className="text-muted">CRON_SECRET (protects /api/cron/manager)</p>
+            <p className="text-muted">
+              CRON_SECRET <span dir="auto">{t.cronNote}</span>
+            </p>
           </dd>
         </div>
         <div className="rounded-2xl bg-card-3 p-4">
-          <dt className={eyebrow}>Redirect URI to register</dt>
-          <dd className="mt-2 break-all font-mono text-xs text-ink">{redirectUri}</dd>
+          <dt className={eyebrow}>{t.redirect}</dt>
+          <dd dir="ltr" className="mt-2 break-all text-start font-mono text-xs text-ink rtl:text-end">
+            {redirectUri}
+          </dd>
         </div>
         <div className="rounded-2xl bg-card-3 p-4">
-          <dt className={eyebrow}>Products</dt>
-          <dd className="mt-2 text-xs text-ink">Login Kit (Web) · Content Posting API (Upload / inbox drafts)</dd>
+          <dt className={eyebrow}>{t.products}</dt>
+          <dd className="mt-2 text-xs text-ink">{t.productsValue}</dd>
         </div>
         <div className="rounded-2xl bg-card-3 p-4">
-          <dt className={eyebrow}>Scopes</dt>
-          <dd className="mt-2 font-mono text-xs text-ink">user.info.basic, user.info.profile, video.upload</dd>
+          <dt className={eyebrow}>{t.scopes}</dt>
+          <dd dir="ltr" className="mt-2 text-start font-mono text-xs text-ink rtl:text-end">
+            user.info.basic, user.info.profile, video.upload
+          </dd>
         </div>
       </dl>
       <p className="mt-4 text-xs text-muted">
-        Create the app at{" "}
+        {t.createBefore}{" "}
         <a
           href="https://developers.tiktok.com/apps/"
           target="_blank"
@@ -44,27 +49,28 @@ export function SetupCard({ redirectUri, dbReady }: { redirectUri: string; dbRea
         >
           developers.tiktok.com
         </a>
-        . Until TikTok approves the app, only sandbox target users can connect.
+        {t.createAfter}
       </p>
     </section>
   );
 }
 
-export function UpsellCard() {
+export async function UpsellCard() {
+  const t = (await getMessages("manager")).upsell;
   return (
     <section className="flex flex-col gap-4 rounded-3xl border border-line/40 bg-ink p-6 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/60">Artist &amp; Pro</p>
-        <h2 className="mt-1 text-lg font-semibold tracking-tight">Manager is part of the paid plans</h2>
-        <p className="mt-1 max-w-xl text-sm text-white/70">
-          Artist links 2 TikTok accounts, Pro links 6. Schedule a week of videos and get one in each inbox every day.
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/60 rtl:text-xs rtl:tracking-normal">
+          {t.eyebrow}
         </p>
+        <h2 className="mt-1 text-lg font-semibold tracking-tight rtl:tracking-normal">{t.title}</h2>
+        <p className="mt-1 max-w-xl text-sm text-white/70">{t.body}</p>
       </div>
       <Link
         href="/pricing"
         className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-medium text-ink transition hover:bg-card-2"
       >
-        See plans
+        {t.cta}
       </Link>
     </section>
   );

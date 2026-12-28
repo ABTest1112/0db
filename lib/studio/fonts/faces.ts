@@ -2,7 +2,7 @@
 // used for Hebrew words. Families are loaded lazily at runtime with the CSS Font Loading API.
 //
 // Stand-ins: Narrow/Arial Narrow → Archivo Narrow, Alte Haas → Inter Tight, Serif → Playfair Display,
-// Times → Tinos (metric-compatible), Genesys (geometric sci-fi) → Orbitron, IntraNet (wide techno) → Michroma,
+// Sans → Arimo (Arial metrics), Times → Tinos (metric-compatible), Genesys (geometric sci-fi) → Orbitron, IntraNet (wide techno) → Michroma,
 // Parikesit (ornamental display) → Cinzel Decorative, Y-1999-K (Y2K pixel) → Silkscreen.
 import type { FontFace as FaceId } from "@/lib/studio/types";
 
@@ -28,6 +28,7 @@ const FAMILIES: Record<string, Family> = {
   "League Spartan": { axes: "wght@100..900", w: [100, 900] },
   Montserrat: { axes: "ital,wght@0,100..900;1,100..900", w: [100, 900] },
   Tinos: { axes: "ital,wght@0,400;0,700;1,400;1,700", w: [400, 700] },
+  Arimo: { axes: "ital,wght@0,400..700;1,400..700", w: [400, 700] },
   // Hebrew
   Heebo: { axes: "wght@100..900", w: [100, 900] },
   Rubik: { axes: "ital,wght@0,300..900;1,300..900", w: [300, 900] },
@@ -52,7 +53,7 @@ const FACES: Record<BuiltinFace, FaceDef> = {
   "rubik-mono": { label: "Rubik Mono", family: "Rubik Mono One", generic: "sans-serif", he: { family: "Rubik", weight: 900 } },
   "alte-haas": { label: "Alte Haas", family: "Inter Tight", generic: "sans-serif", he: { family: "Heebo" } },
   serif: { label: "Serif", family: "Playfair Display", generic: "serif", he: { family: "Frank Ruhl Libre" } },
-  sans: { label: "Sans", family: "Inter", generic: "sans-serif", he: { family: "Heebo" } },
+  sans: { label: "Sans", family: "Arimo", generic: "sans-serif", he: { family: "Heebo" } },
   genesys: { label: "Genesys", family: "Orbitron", generic: "sans-serif", he: { family: "Varela Round" } },
   intranet: { label: "IntraNet", family: "Michroma", generic: "sans-serif", he: { family: "Varela Round" } },
   parikesit: { label: "Parikesit", family: "Cinzel Decorative", generic: "serif", he: { family: "Frank Ruhl Libre" } },

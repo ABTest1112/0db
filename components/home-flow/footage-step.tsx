@@ -30,6 +30,12 @@ type Props = {
 export function FootageStep(p: Props) {
   const m = useMessages("setup").footage;
   const ready = p.ownClips.length > 0 || p.packIds.length > 0;
+  const sets = p.packIds.length + (p.ownClips.length ? 1 : 0);
+  const summary = !p.packIds.length
+    ? fmt(m.ownSummary, { n: p.ownClips.length })
+    : sets === 1
+      ? m.summaryOne
+      : fmt(m.summary, { n: sets });
 
   return (
     <div className={cx(flowCard, "overflow-hidden")}>
@@ -82,7 +88,7 @@ export function FootageStep(p: Props) {
 
       <div className="flex flex-col-reverse items-stretch gap-3 border-t border-line/40 bg-card-3/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
         <p className="text-xs text-muted" aria-live="polite">
-          {ready ? fmt(m.summary, { n: p.packIds.length + (p.ownClips.length ? 1 : 0) }) : m.needClip}
+          {ready ? summary : m.needClip}
         </p>
         <button type="button" className={pillPrimary} disabled={!ready || p.busy} onClick={p.onMake}>
           {m.make}

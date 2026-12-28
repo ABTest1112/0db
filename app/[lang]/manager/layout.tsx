@@ -3,11 +3,12 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { getMessages } from "@/lib/i18n/server";
 
-export const metadata: Metadata = {
-  title: "Manager · 0dB.studio",
-  description: "Link your batches to your TikTok accounts and send one video a day to each inbox.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const m = (await getMessages("manager")).meta;
+  return { title: m.title, description: m.description };
+}
 
 // SiteFooter reads the current year; with Cache Components that must happen at request time.
 async function Footer() {

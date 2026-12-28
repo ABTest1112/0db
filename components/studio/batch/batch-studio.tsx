@@ -49,7 +49,7 @@ function baseFor(batch: StudioBatch): GenerateBase {
   };
 }
 
-export function BatchWall({ id, env }: { id: string; env: StudioEnv }) {
+export function BatchStudio({ id, env }: { id: string; env: StudioEnv }) {
   const m = useMessages("batch");
   const router = useRouter();
   const queue = useExportQueue();
@@ -170,6 +170,7 @@ export function BatchWall({ id, env }: { id: string; env: StudioEnv }) {
   const regenerateAll = async () => {
     if (!batch || regenerating) return;
     setRegenerating(true);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
     pending.current.clear();
     try {
       const specs = generateForSettings(batch.settings, baseFor(batch), randomSeed());
@@ -226,7 +227,7 @@ export function BatchWall({ id, env }: { id: string; env: StudioEnv }) {
   const exportVideos = (list: StudioVideo[]) => {
     if (!batch || !list.length) return;
     void queue.enqueue(
-      list.map((v) => ({ videoId: v.id, spec: v.spec, title: batch.name, index: batch.videos.findIndex((x) => x.id === v.id) + 1 })),
+      list.map((v) => ({ videoId: v.id, spec: v.spec, title: batch.name, index: Math.max(0, batch.videos.findIndex((x) => x.id === v.id)) })),
       { audioBuffer: audio, batchId: batch.id, local: batch.local },
     );
   };
@@ -298,6 +299,7 @@ export function BatchWall({ id, env }: { id: string; env: StudioEnv }) {
   }
 
   const guest = batch.local || !env.user;
+  // Batches made before v2 have no pacing label on any version.
   const legacy = batch.videos.length > 0 && batch.videos.every((v) => !v.spec.pacingLabel);
   const canRebuild = batch.settings.footage.length > 0 || batch.settings.clips.length > 0;
   const editing = editingId ? batch.videos.find((v) => v.id === editingId) : undefined;

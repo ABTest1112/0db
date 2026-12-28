@@ -16,7 +16,7 @@ import { SegmentPlayer } from "@/lib/studio/engine/player";
 import type { StudioEnv } from "@/lib/studio/env";
 import { localStore } from "@/lib/studio/local-store";
 import { sliceLyrics } from "@/lib/studio/lyrics";
-import { getPack, OWN_SET_PREFIX } from "@/lib/studio/packs";
+import { getPack, OWN_SET_PREFIX, packLookHint } from "@/lib/studio/packs";
 import { listOwnSets, resolveFootage } from "@/lib/studio/packs/client";
 import { randomId, randomSeed } from "@/lib/studio/prng";
 import {
@@ -31,7 +31,7 @@ import {
 import { DEFAULT_GENERATION, type BatchSettings, type ClipSource, type SegmentAnalysis } from "@/lib/studio/types";
 import { FootageStep, type FootageView } from "./footage-step";
 import { ArrowEnd, Check, ChevronStart } from "./icons";
-import { ProgressOverlay, type MakingState } from "./progress-overlay";
+import { ProgressOverlay, type ClipPrep, type MakingState } from "./progress-overlay";
 import { SongStep, type LoadedSong } from "./song-step";
 import { pillPrimary, pillSecondary } from "./ui";
 
@@ -48,8 +48,35 @@ type SongMeta = {
 const DEFAULT_LEN = 20;
 const MAX_FILE = 200 * 1024 * 1024;
 const PREP_CLIPS = 12;
+// In-browser Whisper can stall (blocked model download, flaky WebGPU); never hold the batch hostage to it.
+const LYRICS_STALL_MS = 20_000;
+const LYRICS_MAX_MS = 120_000;
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Resolves true once the range is transcribed, false if it stops making progress or takes too long.
+function waitForLyrics(tr: SongTranscriber, seg: Region): Promise<boolean> {
+  return new Promise((resolve) => {
+    let stall: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(stall);
+      clearTimeout(cap);
+      off();
+      resolve(ok);
+    };
+    const arm = () => {
+      clearTimeout(stall);
+      stall = setTimeout(() => finish(false), LYRICS_STALL_MS);
+    };
+    const cap = setTimeout(() => finish(false), LYRICS_MAX_MS);
+    const off = tr.subscribe(arm);
+    arm();
+    void tr.waitFor(seg).then(() => finish(true));
+  });
+}
 
 function titleFromName(name: string) {
   return name.replace(/\.[a-z0-9]+$/i, "").replace(/[_]+/g, " ").trim() || "Untitled";
@@ -152,6 +179,7 @@ export function SetupFlow({ source, env: envProp, onExit }: { source: FlowSource
   const [packIds, setPackIds] = useState<string[]>([]);
   const [setSizes, setSetSizes] = useState<Record<string, number>>({});
   const [making, setMaking] = useState<MakingState | null>(null);
+  const [clipPrep, setClipPrep] = useState<ClipPrep | null>(null);
 
   // Stable holder for things the async load and the event handlers share.
   const live = useRef({ player: null as SegmentPlayer | null, tr: null as SongTranscriber | null, regionTouched: false, analysis: null as Promise<AudioAnalysis> | null });
@@ -278,7 +306,24 @@ export function SetupFlow({ source, env: envProp, onExit }: { source: FlowSource
     const seg = { start: round3(region.start), end: round3(region.end) };
     const l = live.current;
     try {
+      setClipPrep(null);
       setMaking({ phase: "steps", step: 0, frac: 0.4 });
+      // Footage warms up alongside the beat and lyric steps, like the original.
+      const footageJob = (async () => {
+        const r = await resolveFootage(packIds, { remote, ownClips });
+        const prep = r.clips.slice(0, PREP_CLIPS);
+        const ready: ClipPrep["items"] = [];
+        setClipPrep({ ready: 0, total: prep.length, items: [] });
+        await Promise.all(
+          prep.map(async (c) => {
+            const src = await prepareClip(c);
+            ready.push({ clip: c, src });
+            setClipPrep({ ready: ready.length, total: prep.length, items: [...ready] });
+          }),
+        );
+        return r;
+      })();
+      footageJob.catch(() => {});
       await wait(220);
       setMaking({ phase: "steps", step: 1, frac: 0.2 });
       const a = (await l.analysis) ?? fallbackAnalysis(song.buffer);
@@ -287,6 +332,7 @@ export function SetupFlow({ source, env: envProp, onExit }: { source: FlowSource
 
       let lyricsAll: LyricLine[] = meta.lyrics ?? [];
       let lyricsLanguage: string | null = meta.lyricsLanguage ?? null;
+      let lyricsLate = false;
       const tr = l.tr;
       if (tr && !meta.lyrics?.length) {
         tr.focus(seg);
@@ -302,25 +348,17 @@ export function SetupFlow({ source, env: envProp, onExit }: { source: FlowSource
           });
         update();
         const off = tr.subscribe(update);
-        await tr.waitFor(seg);
+        lyricsLate = !(await waitForLyrics(tr, seg));
         off();
         lyricsAll = tr.state.lines;
         lyricsLanguage = tr.state.language;
       }
       setMaking({ phase: "steps", step: 2, frac: 1 });
 
-      setMaking({ phase: "steps", step: 3, frac: 0 });
-      const { footage, clips } = await resolveFootage(packIds, { remote, ownClips });
+      setMaking({ phase: "steps", step: 3, frac: 0.3, detail: lyricsLate ? m.progress.lyricsLater : null });
+      const { footage, clips } = await footageJob;
       if (!clips.length) throw new Error(m.progress.noClips);
-      const prep = clips.slice(0, PREP_CLIPS);
-      let n = 0;
-      await Promise.all(
-        prep.map(async (c) => {
-          const src = await prepareClip(c);
-          n++;
-          setMaking({ phase: "steps", step: 3, frac: n / prep.length, clip: { n, total: prep.length, preview: c, src } });
-        }),
-      );
+      setMaking({ phase: "steps", step: 3, frac: 1, detail: lyricsLate ? m.progress.lyricsLater : null });
 
       setMaking({ phase: "editor", frac: 0 });
       const settings: BatchSettings = {
@@ -334,6 +372,8 @@ export function SetupFlow({ source, env: envProp, onExit }: { source: FlowSource
       };
       const title = song.title.slice(0, 200) || "Untitled";
       const songLyrics = lyricsAll.slice(0, 800);
+      // A single scene pack may carry its own look (grain, VHS, grade).
+      const hints = packIds.length === 1 && !ownClips.length ? packLookHint(packIds[0]) : undefined;
 
       if (remote && !forceLocal && env?.user) {
         let songId = meta.serverId;
@@ -364,7 +404,7 @@ export function SetupFlow({ source, env: envProp, onExit }: { source: FlowSource
           await api(`/api/songs/${songId}`, { method: "PATCH", json: { lyrics: songLyrics, lyricsLanguage } }).catch(() => {});
         }
         setMaking({ phase: "editor", frac: 0.7 });
-        const specs = generateForSettings(settings, { songId, audioUrl, title }, randomSeed());
+        const specs = generateForSettings(settings, { songId, audioUrl, title, hints }, randomSeed());
         const id = await createServerBatch({ songId, name: title, settings, specs });
         primeAudioBuffer({ local: false, songId, audioUrl }, song.buffer);
         setMaking({ phase: "editor", frac: 1 });
@@ -373,7 +413,7 @@ export function SetupFlow({ source, env: envProp, onExit }: { source: FlowSource
         const songId = meta.localId ?? randomId("s");
         const file = song.file ?? encodeWav(toMono(song.buffer), song.buffer.sampleRate);
         setMaking({ phase: "editor", frac: 0.4 });
-        const specs = generateForSettings(settings, { songId, audioUrl: "", title }, randomSeed());
+        const specs = generateForSettings(settings, { songId, audioUrl: "", title, hints }, randomSeed());
         const id = await createLocalBatch({
           song: {
             id: songId,
@@ -405,7 +445,13 @@ export function SetupFlow({ source, env: envProp, onExit }: { source: FlowSource
   };
 
   const overlay = making ? (
-    <ProgressOverlay state={making} onClose={() => setMaking(null)} onRetry={() => void make()} onKeepLocal={() => void make(true)} />
+    <ProgressOverlay
+      state={making}
+      clips={clipPrep}
+      onClose={() => setMaking(null)}
+      onRetry={() => void make()}
+      onKeepLocal={() => void make(true)}
+    />
   ) : null;
 
   return (

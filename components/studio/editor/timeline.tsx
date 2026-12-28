@@ -68,6 +68,7 @@ export function Timeline({
   const [zoom, setZoom] = useState(1);
   const [editing, setEditing] = useState<{ li: number; wi: number } | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
+  const [fxAt, setFxAt] = useState<number | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const wave = useRef<HTMLCanvasElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
@@ -158,6 +159,20 @@ export function Timeline({
   const removeMarker = (i: number) => {
     commit(deleteCut(spec, i));
     setSelection(null);
+  };
+
+  // Right-click on a cut that carries an effect removes the effect; otherwise the cut itself.
+  const unmark = (i: number) => {
+    if (spec.cuts[i]?.fx) commit(setCutFx(spec, i, null));
+    else removeMarker(i);
+  };
+
+  const nearestCut = (t: number) => {
+    let best = 0;
+    spec.cuts.forEach((c, i) => {
+      if (Math.abs(c.start - t) < Math.abs(spec.cuts[best].start - t)) best = i;
+    });
+    return best;
   };
 
   const ticks: number[] = [];
@@ -328,8 +343,28 @@ export function Timeline({
                 setSelection(idx > 0 ? { type: "marker", index: idx } : null);
               }}
               onContextMenu={(e) => e.preventDefault()}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(DND_FX)) return;
+                e.preventDefault();
+                const i = nearestCut(timeAt(e.clientX));
+                if (fxAt !== i) setFxAt(i);
+              }}
+              onDragLeave={() => setFxAt(null)}
+              onDrop={(e) => {
+                const fx = e.dataTransfer.getData(DND_FX) as CutFx | "";
+                setFxAt(null);
+                if (!fx || !FX.some((f) => f.id === fx)) return;
+                e.preventDefault();
+                const i = nearestCut(timeAt(e.clientX));
+                commit(setCutFx(spec, i, fx));
+                if (i > 0) setSelection({ type: "marker", index: i });
+              }}
             >
               <canvas ref={wave} className="pointer-events-none absolute inset-0 h-full w-full" />
+              {spec.cuts[0]?.fx && (
+                <FxBadge letter={fxLetter(spec.cuts[0].fx)} title={fmt(m.timeline.fxBadge, { name: m.fx.names[spec.cuts[0].fx] })} left={0} onRemove={() => unmark(0)} />
+              )}
+              {fxAt === 0 && <span className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-link" />}
               {spec.cuts.slice(1).map((c, k) => {
                 const i = k + 1;
                 const sel = selection?.type === "marker" && selection.index === i;
@@ -346,14 +381,14 @@ export function Timeline({
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      removeMarker(i);
+                      unmark(i);
                     }}
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       if (e.button !== 0) return;
                       if (e.ctrlKey || e.metaKey) {
                         e.preventDefault();
-                        removeMarker(i);
+                        unmark(i);
                         return;
                       }
                       setSelection({ type: "marker", index: i });
@@ -361,11 +396,27 @@ export function Timeline({
                       drag(e, (ev) => moveBoundary(before, i - 1, snapT(before, timeAt(ev.clientX), ev.altKey)));
                     }}
                   >
-                    <span className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2" style={{ background: CUT_YELLOW }} />
                     <span
-                      className={cx("absolute left-1/2 top-1 -translate-x-1/2 rounded-full border border-black/20", sel ? "h-3.5 w-3.5" : "h-2.5 w-2.5")}
-                      style={{ background: CUT_YELLOW }}
+                      className={cx("absolute inset-y-0 left-1/2 -translate-x-1/2", fxAt === i ? "w-1 bg-link" : "w-[2px]")}
+                      style={fxAt === i ? undefined : { background: CUT_YELLOW }}
                     />
+                    {c.fx ? (
+                      <span
+                        title={fmt(m.timeline.fxBadge, { name: m.fx.names[c.fx] })}
+                        className={cx(
+                          "absolute left-1/2 top-0.5 inline-flex h-4 w-4 -translate-x-1/2 items-center justify-center rounded-full border border-black/20 text-[9px] font-bold text-ink shadow",
+                          sel && "ring-2 ring-ink",
+                        )}
+                        style={{ background: CUT_YELLOW }}
+                      >
+                        {fxLetter(c.fx)}
+                      </span>
+                    ) : (
+                      <span
+                        className={cx("absolute left-1/2 top-1 -translate-x-1/2 rounded-full border border-black/20", sel ? "h-3.5 w-3.5" : "h-2.5 w-2.5")}
+                        style={{ background: CUT_YELLOW }}
+                      />
+                    )}
                   </div>
                 );
               })}
@@ -469,5 +520,23 @@ export function Timeline({
         <PillBtn onClick={openLyrics}>{m.timeline.editLyrics}</PillBtn>
       </div>
     </section>
+  );
+}
+
+function FxBadge({ letter, title, left, onRemove }: { letter: string; title: string; left: number; onRemove: () => void }) {
+  return (
+    <span
+      title={title}
+      onPointerDown={(e) => e.stopPropagation()}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onRemove();
+      }}
+      className="absolute top-0.5 z-10 inline-flex h-4 w-4 items-center justify-center rounded-full border border-black/20 text-[9px] font-bold text-ink shadow"
+      style={{ left: left + 2, background: CUT_YELLOW }}
+    >
+      {letter}
+    </span>
   );
 }

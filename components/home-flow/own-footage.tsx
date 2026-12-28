@@ -6,34 +6,10 @@ import { fmt } from "@/lib/i18n/config";
 import { useMessages } from "@/lib/i18n/client";
 import { formatTime } from "@/lib/studio/audio/analyze";
 import { resolveClipUrl } from "@/lib/studio/clip-urls";
-import { MY_CLIPS } from "@/lib/studio/clips/collections";
-import { localStore } from "@/lib/studio/local-store";
-import { invalidateOwnSets, saveOwnSet, serverClipSource } from "@/lib/studio/packs/client";
-import { randomId } from "@/lib/studio/prng";
-import { api, uploadToBlob } from "@/lib/studio/repo";
+import { ACCEPTED_VIDEO, addOwnClip, isVideoFile, probeVideo, removeOwnClip, saveOwnSet } from "@/lib/studio/packs/client";
 import type { ClipSource } from "@/lib/studio/types";
 import { ArrowEnd, Close, Upload } from "./icons";
 import { pillSecondary } from "./ui";
-
-const VIDEO_EXT = /\.(mp4|m4v|mov|webm)$/i;
-export const ACCEPTED_VIDEO = "video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm";
-
-async function probeVideo(file: File): Promise<{ duration: number; width: number; height: number } | null> {
-  const url = URL.createObjectURL(file);
-  try {
-    const v = document.createElement("video");
-    v.preload = "metadata";
-    v.muted = true;
-    v.src = url;
-    const ok = await new Promise<boolean>((resolve) => {
-      v.onloadedmetadata = () => resolve(true);
-      v.onerror = () => resolve(false);
-    });
-    return ok ? { duration: v.duration || 0, width: v.videoWidth, height: v.videoHeight } : null;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 type Props = {
   remote: boolean; // upload to the account (signed in + storage) or keep in this browser
@@ -56,7 +32,7 @@ export function OwnFootage({ remote, userId, clips, setClips, onToPacks }: Props
     setError(null);
     setSaved(null);
     for (const file of files) {
-      if (!file.type.startsWith("video/") && !VIDEO_EXT.test(file.name)) {
+      if (!isVideoFile(file)) {
         setError(fmt(m.notVideo, { name: file.name }));
         continue;
       }
@@ -67,30 +43,11 @@ export function OwnFootage({ remote, userId, clips, setClips, onToPacks }: Props
           setError(fmt(m.cantPlay, { name: file.name }));
           continue;
         }
-        let clip: ClipSource;
-        if (remote && userId) {
-          const blob = await uploadToBlob("clips", userId, file, file.name, (pct) =>
-            setBusy(fmt(m.uploading, { name: file.name, pct: Math.round(pct) })),
-          );
-          const d = await api<{ clip: Parameters<typeof serverClipSource>[0] }>("/api/clips", {
-            method: "POST",
-            json: { collection: MY_CLIPS, url: blob.url, durationSec: meta.duration, width: meta.width, height: meta.height, sizeBytes: file.size },
-          });
-          clip = serverClipSource(d.clip, file.name);
-        } else {
-          const id = randomId();
-          await localStore.putClip({
-            id,
-            collection: MY_CLIPS,
-            name: file.name,
-            blob: file,
-            durationSec: meta.duration,
-            width: meta.width,
-            height: meta.height,
-            createdAt: Date.now(),
-          });
-          clip = { id: `local:${id}`, url: "", durationSec: meta.duration, width: meta.width, height: meta.height, kind: "local", name: file.name };
-        }
+        const clip = await addOwnClip(file, meta, {
+          remote,
+          userId,
+          onProgress: (pct) => setBusy(fmt(m.uploading, { name: file.name, pct: Math.round(pct) })),
+        });
         setClips((prev) => [...prev, clip]);
       } catch (err) {
         setError(err instanceof Error && err.message ? err.message : fmt(m.failed, { name: file.name }));
@@ -102,9 +59,7 @@ export function OwnFootage({ remote, userId, clips, setClips, onToPacks }: Props
   const remove = async (c: ClipSource) => {
     setError(null);
     try {
-      if (c.id.startsWith("clip:")) await api(`/api/clips/${c.id.slice(5)}`, { method: "DELETE" });
-      else if (c.id.startsWith("local:")) await localStore.deleteClip(c.id.slice(6));
-      invalidateOwnSets();
+      await removeOwnClip(c.id);
       setClips((prev) => prev.filter((x) => x.id !== c.id));
     } catch {
       setError(m.removeFailed);

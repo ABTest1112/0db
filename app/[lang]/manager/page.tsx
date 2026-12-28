@@ -4,33 +4,37 @@ import { SetupCard, UpsellCard } from "@/components/manager/cards";
 import { ManagerApp, type ManagerFlash } from "@/components/manager/manager-app";
 import { getCurrentUser } from "@/lib/auth/session";
 import { features } from "@/lib/env";
+import { fmt } from "@/lib/i18n/config";
+import type { Dictionary } from "@/lib/i18n/messages";
+import { getMessages } from "@/lib/i18n/server";
 import { demoData } from "@/lib/manager/demo";
 import { getLibrary, getWeekView, listAccountSummaries } from "@/lib/manager/queries";
 import { getPlan } from "@/lib/plans";
 import { redirectUri } from "@/lib/tiktok/oauth";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+type M = Dictionary["manager"];
 
-export default function ManagerPage({ searchParams }: { searchParams: SearchParams }) {
+export default async function ManagerPage({ searchParams }: { searchParams: SearchParams }) {
+  const m = await getMessages("manager");
   return (
     <div className="mx-auto max-w-7xl px-4 pb-20 pt-10 sm:px-6 lg:px-8">
       <header className="max-w-2xl">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Manager</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-          Post every day, without the daily work.
-        </h1>
-        <p className="mt-3 text-sm text-muted sm:text-base">
-          Link your batches to your TikTok accounts and pick a week of videos at once. Manager sends one a day to each
-          account&apos;s TikTok inbox, ready for you to post.
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted rtl:text-xs rtl:tracking-normal">
+          {m.page.eyebrow}
         </p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink sm:text-4xl rtl:tracking-normal">
+          {m.page.title}
+        </h1>
+        <p className="mt-3 text-sm text-muted sm:text-base">{m.page.body}</p>
         <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-card px-3 py-1 text-xs text-muted ring-1 ring-line/30">
           <span className="h-1.5 w-1.5 rounded-full bg-placeholder" />
-          Instagram coming soon.
+          {m.page.soon}
         </p>
       </header>
       <div className="mt-8">
         <Suspense fallback={<ManagerSkeleton />}>
-          <ManagerContent searchParams={searchParams} />
+          <ManagerContent searchParams={searchParams} m={m} />
         </Suspense>
       </div>
     </div>
@@ -41,46 +45,46 @@ function first(v: string | string[] | undefined) {
   return Array.isArray(v) ? v[0] : v;
 }
 
-function flashFrom(sp: Record<string, string | string[] | undefined>, accountLimit: number): ManagerFlash | null {
+function flashFrom(sp: Record<string, string | string[] | undefined>, accountLimit: number, t: M["flash"]): ManagerFlash | null {
   if (first(sp.connected) === "1") {
-    return { title: "TikTok account connected", body: "Schedule a week of videos to get started." };
+    return { title: t.connectedTitle, body: t.connectedBody };
   }
   switch (first(sp.error)) {
     case undefined:
       return null;
     case "limit":
       return {
-        title: "Account limit reached",
-        body: `Your plan links up to ${accountLimit} TikTok account${accountLimit === 1 ? "" : "s"}. Upgrade on the pricing page for more.`,
+        title: t.limitTitle,
+        body: accountLimit === 1 ? t.limitBodyOne : fmt(t.limitBodyMany, { n: accountLimit }),
         tone: "error",
       };
     case "upgrade":
-      return { title: "Manager is part of Artist and Pro", body: "Upgrade to link TikTok accounts.", tone: "error" };
+      return { title: t.upgradeTitle, body: t.upgradeBody, tone: "error" };
     case "denied":
-      return { title: "TikTok connection cancelled", tone: "error" };
+      return { title: t.deniedTitle, tone: "error" };
     case "state":
-      return { title: "That connection attempt expired", body: "Start again from this page.", tone: "error" };
+      return { title: t.stateTitle, body: t.stateBody, tone: "error" };
     case "scope":
-      return { title: "Video uploads weren't allowed", body: "Reconnect and keep the video upload permission on.", tone: "error" };
+      return { title: t.scopeTitle, body: t.scopeBody, tone: "error" };
     case "not_configured":
     case "no_db":
-      return { title: "TikTok isn't configured yet", body: "See the setup steps on this page.", tone: "error" };
+      return { title: t.notConfiguredTitle, body: t.notConfiguredBody, tone: "error" };
     default:
-      return { title: "Couldn't connect to TikTok", body: "Try again in a moment.", tone: "error" };
+      return { title: t.failedTitle, body: t.failedBody, tone: "error" };
   }
 }
 
-async function ManagerContent({ searchParams }: { searchParams: SearchParams }) {
+async function ManagerContent({ searchParams, m }: { searchParams: SearchParams; m: M }) {
   const sp = await searchParams;
   const now = new Date();
+  const demoOf = () => demoData(now, m.demo);
   const setup = !features.tiktok ? <SetupCard redirectUri={redirectUri()} dbReady={features.db} /> : null;
 
   if (!features.db) {
-    const demo = demoData(now);
     return (
       <div className="space-y-6">
         {setup ?? <SetupCard redirectUri={redirectUri()} dbReady={false} />}
-        <DemoApp demo={demo} tiktokEnabled={features.tiktok} />
+        <DemoApp demo={demoOf()} tiktokEnabled={features.tiktok} label={m.page.preview} />
       </div>
     );
   }
@@ -94,7 +98,7 @@ async function ManagerContent({ searchParams }: { searchParams: SearchParams }) 
       <div className="space-y-6">
         <UpsellCard />
         {setup}
-        <DemoApp demo={demoData(now)} tiktokEnabled={features.tiktok} />
+        <DemoApp demo={demoOf()} tiktokEnabled={features.tiktok} label={m.page.preview} />
       </div>
     );
   }
@@ -110,22 +114,30 @@ async function ManagerContent({ searchParams }: { searchParams: SearchParams }) 
       <ManagerApp
         mode={features.tiktok ? "live" : "demo"}
         tiktokEnabled={features.tiktok}
-        accounts={features.tiktok || accounts.length ? accounts : demoData(now).accounts}
+        accounts={features.tiktok || accounts.length ? accounts : demoOf().accounts}
         limit={{ used: accounts.length, limit: plan.tiktokAccounts }}
         library={library}
-        initialWeek={week ?? (features.tiktok ? null : demoData(now).week)}
+        initialWeek={week ?? (features.tiktok ? null : demoOf().week)}
         initialAccountId={selected?.id ?? (features.tiktok ? null : "demo-account-1")}
-        flash={flashFrom(sp, plan.tiktokAccounts)}
+        flash={flashFrom(sp, plan.tiktokAccounts, m.flash)}
       />
     </div>
   );
 }
 
-function DemoApp({ demo, tiktokEnabled }: { demo: ReturnType<typeof demoData>; tiktokEnabled: boolean }) {
+function DemoApp({
+  demo,
+  tiktokEnabled,
+  label,
+}: {
+  demo: ReturnType<typeof demoData>;
+  tiktokEnabled: boolean;
+  label: string;
+}) {
   return (
     <div className="relative">
-      <span className="absolute -top-3 right-4 z-10 rounded-full bg-ink px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white">
-        Preview
+      <span className="absolute -top-3 end-4 z-10 rounded-full bg-ink px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white rtl:text-xs rtl:tracking-normal">
+        {label}
       </span>
       <ManagerApp
         mode="demo"

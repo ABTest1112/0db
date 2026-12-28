@@ -64,7 +64,7 @@ const LIST: Record<CaptionPresetId, Omit<PresetMeta, "id">> = {
   },
   "fish-eye-glow": { label: "fish-eye glow", style: s({ face: "sans", size: 0.92, glow: 0.45, appear: "line", effect: "fisheye" }) },
   "pink-drift": { label: "pink drift", style: s({ face: "narrow", size: 0.86, fill: "#e679ec", appear: "line", effect: "drift" }) },
-  "low-line": { label: "low line", style: s({ face: "sans", size: 0.56, appear: "line" }), position: 0.74 },
+  "low-line": { label: "low line", style: s({ face: "narrow", size: 0.6, wide: 0.9, letterSpacing: 0.01, appear: "line" }), position: 0.8 },
   subtitle: {
     label: "subtitle",
     style: s({ face: "sans", weight: 700, italic: true, size: 0.58, fill: "#f7e6ac", shadowDistance: 3, shadowSoftness: 0.25, appear: "line" }),
@@ -78,12 +78,12 @@ const LIST: Record<CaptionPresetId, Omit<PresetMeta, "id">> = {
     label: "TikTok",
     style: s({ face: "tiktok-sans", weight: 700, caseMode: "upper", size: 0.82, outlineWeight: 5, outlineColor: "#000000", appear: "line", lines: "stack" }),
   },
-  // TikTok's "background" text: rounded white box, black type.
+  // Same TikTok type, one big word at a time with a heavier outline and a drop shadow.
   "tiktok-2": {
     label: "TikTok 2",
     style: s({
-      face: "tiktok-sans", weight: 700, caseMode: "upper", size: 0.7, fill: "#000000", lineHeight: 1.18,
-      appear: "line", lines: "stack", box: { color: "#ffffff", radius: 14, padding: 16 },
+      face: "tiktok-sans", weight: 700, caseMode: "upper", size: 1.05, outlineWeight: 7, outlineColor: "#000000",
+      shadowDistance: 6, shadowSoftness: 0.12, shadowColor: "#000000", appear: "word",
     }),
   },
   poster: { label: "Poster", style: s({ face: "bebas", caseMode: "upper", size: 1.55, lineHeight: 0.88, fill: "#c51904", appear: "line", lines: "stack" }) },

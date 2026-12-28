@@ -272,8 +272,8 @@ export function generateSpec(input: GenerateInput, seed: number, forced?: Forced
   };
 }
 
-const lookKey = (c: CaptionChoice, g: Grade, f: FrameFormat) =>
-  `${"preset" in c ? c.preset : JSON.stringify(c.custom)}|${g}|${f}`;
+const choiceKey = (c: CaptionChoice) => ("preset" in c ? c.preset : JSON.stringify(c.custom));
+const lookKey = (c: CaptionChoice, g: Grade, f: FrameFormat) => `${choiceKey(c)}|${g}|${f}`;
 
 // A batch spreads presets, grades and formats evenly so no two versions look the same.
 export function generateBatch(input: GenerateInput, count: number, baseSeed: number): VideoSpec[] {
@@ -370,9 +370,24 @@ export function regenerateOne(settings: BatchSettings, base: GenerateBase, seed:
     }
   }
   const input = inputFor(settings, base, clips);
-  if (from) input.analysis = { ...input.analysis, lyrics: from.lyrics };
-  const spec = generateSpec(input, seed >>> 0, from ? { hook: from.hook } : undefined);
-  return from ? { ...spec, lyricsOn: from.lyricsOn, kept: from.kept } : spec;
+  if (!from) return generateSpec(input, seed >>> 0);
+  input.analysis = { ...input.analysis, lyrics: from.lyrics };
+  // The new take always changes style, grade and framing when the settings leave room for it.
+  const gen = settingsOf(settings.generation);
+  const rng = createRng((seed ^ 0x5bd1e995) >>> 0);
+  const other = <T,>(list: T[], same: (x: T) => boolean) => {
+    const rest = list.filter((x) => !same(x));
+    return rng.pick(rest.length ? rest : list);
+  };
+  const fromKey = choiceKey(from.caption);
+  const forced: ForcedLook = {
+    hook: from.hook,
+    caption: other(choicesOf(gen), (c) => choiceKey(c) === fromKey),
+    grade: other<Grade>(gen.grades.length ? gen.grades : [base.hints?.grade ?? "none"], (g) => g === from.grade),
+    format: other<FrameFormat>(gen.formats.length ? gen.formats : ["portrait"], (f) => f === from.format),
+  };
+  const spec = generateSpec(input, seed >>> 0, forced);
+  return { ...spec, lyricsOn: from.lyricsOn, kept: from.kept };
 }
 
 // "10 cuts · steady · brat 1 · Photo"
@@ -382,7 +397,7 @@ export function describeSpec(spec: VideoSpec, locale: Locale = "en"): { cuts: nu
   return {
     cuts: spec.cuts.length,
     pacing: m.pacing[label] ?? spec.pacingLabel ?? "",
-    style: presetLabel(spec.caption),
+    style: "preset" in spec.caption ? presetLabel(spec.caption) : m.describe.custom,
     format: m.formats[spec.format] ?? spec.format,
   };
 }

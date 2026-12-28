@@ -59,6 +59,7 @@ const en = {
   describe: {
     cuts: "{n} cuts",
     oneCut: "1 cut",
+    custom: "Custom",
   },
   stages: {
     waiting: "Waiting",
@@ -196,6 +197,7 @@ const he: Messages<typeof en> = {
   describe: {
     cuts: "{n} חיתוכים",
     oneCut: "חיתוך אחד",
+    custom: "מותאם",
   },
   stages: {
     waiting: "ממתין",

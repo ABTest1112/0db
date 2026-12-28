@@ -226,7 +226,8 @@ export async function resolvePackClips(id: string): Promise<PackClips | null> {
     }
   }
   // Offline or nothing found: generated footage always works. Retry the network sooner if it failed.
-  cacheLife(transient ? "minutes" : "days");
+  if (transient) cacheLife("minutes");
+  else cacheLife("days");
   return { pack, clips: proceduralPackClips(pack, src.procedural, Math.min(pack.clipCount, 24)), source: "procedural" };
 }
 
@@ -257,7 +258,8 @@ export async function resolvePackPreview(id: string): Promise<PackPreview | null
   } catch {
     transient = true;
   }
-  cacheLife(transient ? "minutes" : "days");
+  if (transient) cacheLife("minutes");
+  else cacheLife("days");
   const [p] = proceduralPackClips(pack, src.procedural, 1);
   return { url: "", clipId: p.id, source: "procedural" };
 }

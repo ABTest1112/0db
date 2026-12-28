@@ -3,8 +3,8 @@
 import { MY_CLIPS } from "@/lib/studio/clips/collections";
 import { localStore, type LocalClip } from "@/lib/studio/local-store";
 import { getPack, OWN_SET_PREFIX, SCENE_PACKS } from "@/lib/studio/packs";
-import { hashString } from "@/lib/studio/prng";
-import { api } from "@/lib/studio/repo";
+import { hashString, randomId } from "@/lib/studio/prng";
+import { api, uploadToBlob } from "@/lib/studio/repo";
 import type { ClipSource, FootageSource, ScenePack } from "@/lib/studio/types";
 
 export type PackPreview = { url: string; thumbnailUrl?: string; clipId: string; source: "pexels" | "commons" | "procedural" };
@@ -108,6 +108,69 @@ export function listOwnSets(remote: boolean): Promise<OwnSet[]> {
 
 export function invalidateOwnSets() {
   setsCache.clear();
+}
+
+const VIDEO_EXT = /\.(mp4|m4v|mov|webm)$/i;
+export const ACCEPTED_VIDEO = "video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm";
+
+export function isVideoFile(file: File) {
+  return file.type.startsWith("video/") || VIDEO_EXT.test(file.name);
+}
+
+export type VideoMeta = { duration: number; width: number; height: number };
+
+// Null when this browser can't play the file.
+export async function probeVideo(file: Blob): Promise<VideoMeta | null> {
+  const url = URL.createObjectURL(file);
+  try {
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    v.muted = true;
+    v.src = url;
+    const ok = await new Promise<boolean>((resolve) => {
+      v.onloadedmetadata = () => resolve(true);
+      v.onerror = () => resolve(false);
+    });
+    return ok ? { duration: v.duration || 0, width: v.videoWidth, height: v.videoHeight } : null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Store one of the user's clips: uploaded to the account when `remote`, otherwise kept in IndexedDB.
+export async function addOwnClip(
+  file: File,
+  meta: VideoMeta,
+  opts: { remote: boolean; userId: string | null; collection?: string; onProgress?: (pct: number) => void },
+): Promise<ClipSource> {
+  const collection = opts.collection?.trim().slice(0, 80) || MY_CLIPS;
+  if (collection !== MY_CLIPS) invalidateOwnSets();
+  if (opts.remote && opts.userId) {
+    const blob = await uploadToBlob("clips", opts.userId, file, file.name, opts.onProgress);
+    const d = await api<{ clip: ServerClip }>("/api/clips", {
+      method: "POST",
+      json: { collection, url: blob.url, durationSec: meta.duration, width: meta.width, height: meta.height, sizeBytes: file.size },
+    });
+    return serverClipSource(d.clip, file.name);
+  }
+  const id = randomId();
+  await localStore.putClip({
+    id,
+    collection,
+    name: file.name,
+    blob: file,
+    durationSec: meta.duration,
+    width: meta.width,
+    height: meta.height,
+    createdAt: Date.now(),
+  });
+  return { id: `local:${id}`, url: "", durationSec: meta.duration, width: meta.width, height: meta.height, kind: "local", name: file.name };
+}
+
+export async function removeOwnClip(clipId: string) {
+  if (clipId.startsWith("clip:")) await api(`/api/clips/${encodeURIComponent(clipId.slice(5))}`, { method: "DELETE" });
+  else if (clipId.startsWith("local:")) await localStore.deleteClip(clipId.slice(6));
+  invalidateOwnSets();
 }
 
 export async function saveOwnSet(remote: boolean, clipIds: string[], name: string) {
