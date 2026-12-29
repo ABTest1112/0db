@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from "@huggingface/transformers";
+import { releaseKvCacheAfterEachWindow } from "./release-kv-cache";
 
 // Free, open-source lyric transcription that runs entirely in the browser (Whisper via ONNX/WebGPU or WASM).
 // English uses the small/fast base model; other languages (Hebrew, …) get the stronger multilingual small model.
@@ -41,7 +42,10 @@ async function load(model: ModelKey) {
 function get(model: ModelKey) {
   let p = loaded.get(model);
   if (!p) {
-    p = load(model);
+    p = load(model).then((run) => {
+      releaseKvCacheAfterEachWindow(run.model);
+      return run;
+    });
     p.catch(() => loaded.delete(model));
     loaded.set(model, p);
   }
